@@ -89,7 +89,7 @@ public class GherkinParserTest {
         assertThat(feature.extended()).isTrue();
         assertThat(feature.language()).isEqualTo("en");
         assertThat(feature.line()).isEqualTo(9);
-        assertThat(feature.description()).startsWith("As a shopper\nI want").endsWith("completes reliably");
+        assertThat(feature.description()).startsWith("  As a shopper\n  I want").endsWith("completes reliably");
         assertThat(feature.tags()).containsExactly(Tag.of("Epic", "Payments"),
                 Tag.of("Owner", Map.of("team", "checkout-core", "slack", "#payments-alerts", "tier", 1)));
         assertThat(feature.background().steps()).extracting(StepNode::keyword)

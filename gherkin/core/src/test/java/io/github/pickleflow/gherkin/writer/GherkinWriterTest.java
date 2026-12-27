@@ -27,6 +27,26 @@ class GherkinWriterTest {
     private final GherkinWriter writer = new GherkinWriter(GherkinParserTest.DIALECTS);
 
     @Test
+    void aDescriptionReadsAsWrittenAndWritesBackUnderItsHeader() {
+        String text = """
+                Feature: Paying
+                    As a shopper  \s
+                      I pay
+                 \s
+                    by card
+
+                  Scenario: Card
+                    Given a card
+                """;
+        Feature feature = parser.read(text, null).get(0);
+
+        assertThat(feature.description()).isEqualTo("    As a shopper   \n      I pay\n  \n    by card");
+        assertThat(writer.write(feature)).contains("Feature: Paying\n  As a shopper\n    I pay\n\n  by card\n");
+        assertThat(parser.read(writer.write(feature), null).get(0).description())
+                .isEqualTo("  As a shopper\n    I pay\n\n  by card");
+    }
+
+    @Test
     void writesTheCompleteExampleBack() {
         Feature feature = parser.read(GherkinParserTest.CHECKOUT, null).get(0);
         String expected = GherkinParserTest.CHECKOUT.replace(

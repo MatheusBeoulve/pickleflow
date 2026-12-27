@@ -11,10 +11,12 @@ import java.util.List;
  * <p>A background defines steps executed before each scenario in its enclosing container.</p>
  *
  * @param name        background title (defaults to empty string)
- * @param description background description (defaults to empty string)
+ * @param description the description lines under its header as Gherkin keeps them: as written, indentation
+ *                    included, from its first text line to its last (defaults to empty string)
  * @param steps       unmodifiable list of {@link StepNode} steps
  * @param line        1-based line number in the source document (defaults to {@code 1})
  * @param column      1-based column of its keyword, or {@code 0} if unknown
+ * @param rawKeyword  its keyword as written, such as {@code Contexto}, or {@code null} when not known
  * @since 0.1.0
  */
 public record Background(
@@ -22,7 +24,8 @@ public record Background(
         String description,
         List<StepNode> steps,
         int line,
-        int column
+        int column,
+        @Nullable String rawKeyword
 ) implements Located {
 
     /**
@@ -50,6 +53,24 @@ public record Background(
     }
 
     /**
+     * A background whose keyword as written is not known.
+     *
+     * @param name see the component
+     * @param description see the component
+     * @param steps see the component
+     * @param line see the component
+     * @param column see the component
+     */
+    public Background(
+            String name,
+            String description,
+            List<StepNode> steps,
+            int line,
+            int column) {
+        this(name, description, steps, line, column, null);
+    }
+
+    /**
      * Returns a new {@link Builder} for constructing {@link Background} instances.
      *
      * @return a new builder
@@ -69,7 +90,8 @@ public record Background(
                 .description(description)
                 .steps(steps)
                 .line(line)
-                .column(column);
+                .column(column)
+                .rawKeyword(rawKeyword);
     }
 
     /**
@@ -82,6 +104,7 @@ public record Background(
         private final List<StepNode> steps = new ArrayList<>();
         private int line = 1;
         private int column;
+        private @Nullable String rawKeyword;
 
         private Builder() {}
 
@@ -148,9 +171,18 @@ public record Background(
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Contexto}, or {@code null}
+         * @return this builder
+         */
+        public Builder rawKeyword(@Nullable String rawKeyword) {
+            this.rawKeyword = rawKeyword;
+            return this;
+        }
+
         /** @return the background */
         public Background build() {
-            return new Background(name, description, steps, line, column);
+            return new Background(name, description, steps, line, column, rawKeyword);
         }
     }
 }

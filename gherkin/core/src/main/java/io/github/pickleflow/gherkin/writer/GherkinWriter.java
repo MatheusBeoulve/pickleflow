@@ -352,7 +352,29 @@ public final class GherkinWriter {
             }
         }
 
-        private void description(String description) {
+        /** {@code description} without the margin its text lines share, nor what trails each line. */
+        private static String dedent(String description) {
+            String[] lines = description.split("\n", -1);
+            int margin = Integer.MAX_VALUE;
+            for (String line : lines) {
+                if (!line.isBlank()) {
+                    margin = Math.min(margin, line.length() - line.stripLeading().length());
+                }
+            }
+            StringBuilder dedented = new StringBuilder(description.length());
+            for (int i = 0; i < lines.length; i++) {
+                dedented.append(i > 0 ? "\n" : "")
+                        .append(lines[i].isBlank() ? "" : lines[i].substring(margin).stripTrailing());
+            }
+            return dedented.toString();
+        }
+
+        private void description(String written) {
+            if (written.isEmpty()) {
+                return;
+            }
+            // a description holds its lines as written: they are indented anew under their header
+            String description = written.isBlank() ? "" : dedent(written);
             if (description.isEmpty()) {
                 return;
             }

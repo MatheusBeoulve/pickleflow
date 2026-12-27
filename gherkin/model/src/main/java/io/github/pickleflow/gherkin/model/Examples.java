@@ -14,7 +14,8 @@ import java.util.Map;
  * Immutable representation of an Examples table in a Gherkin Scenario Outline.
  *
  * @param name        examples block title (defaults to empty string)
- * @param description description text (defaults to empty string)
+ * @param description the description lines under its header as Gherkin keeps them: as written, indentation
+ *                    included, from its first text line to its last (defaults to empty string)
  * @param tags        unmodifiable list of tags applied to this examples block
  * @param headers     unmodifiable list of column header names
  * @param rows        deeply unmodifiable list of parameter data rows
@@ -23,6 +24,7 @@ import java.util.Map;
  * @param sourceUri    the file they were read from, or {@code null}
  * @param line        1-based line number in the source document (defaults to {@code 1})
  * @param column       1-based column of its keyword, or {@code 0} if unknown
+ * @param rawKeyword  its keyword as written, such as {@code Exemplos}, or {@code null} when not known
  * @since 0.1.0
  */
 public record Examples(
@@ -34,7 +36,8 @@ public record Examples(
         List<Location> rowLocations,
         @Nullable URI sourceUri,
         int line,
-        int column
+        int column,
+        @Nullable String rawKeyword
 ) implements Located {
 
     /**
@@ -124,6 +127,32 @@ public record Examples(
     }
 
     /**
+     * A examples whose keyword as written is not known.
+     *
+     * @param name see the component
+     * @param description see the component
+     * @param tags see the component
+     * @param headers see the component
+     * @param rows see the component
+     * @param rowLocations see the component
+     * @param sourceUri see the component
+     * @param line see the component
+     * @param column see the component
+     */
+    public Examples(
+            String name,
+            String description,
+            List<Tag> tags,
+            List<String> headers,
+            List<List<String>> rows,
+            List<Location> rowLocations,
+            @Nullable URI sourceUri,
+            int line,
+            int column) {
+        this(name, description, tags, headers, rows, rowLocations, sourceUri, line, column, null);
+    }
+
+    /**
      * Returns a new {@link Builder} for constructing {@link Examples} instances.
      *
      * @return a new builder
@@ -147,7 +176,8 @@ public record Examples(
                 .rowLocations(rowLocations)
                 .sourceUri(sourceUri)
                 .line(line)
-                .column(column);
+                .column(column)
+                .rawKeyword(rawKeyword);
     }
 
     /**
@@ -164,6 +194,7 @@ public record Examples(
         private @Nullable URI sourceUri;
         private int line = 1;
         private int column;
+        private @Nullable String rawKeyword;
 
         private Builder() {}
 
@@ -330,9 +361,18 @@ public record Examples(
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Exemplos}, or {@code null}
+         * @return this builder
+         */
+        public Builder rawKeyword(@Nullable String rawKeyword) {
+            this.rawKeyword = rawKeyword;
+            return this;
+        }
+
         /** @return the Examples */
         public Examples build() {
-            return new Examples(name, description, tags, headers, rows, rowLocations, sourceUri, line, column);
+            return new Examples(name, description, tags, headers, rows, rowLocations, sourceUri, line, column, rawKeyword);
         }
     }
 }

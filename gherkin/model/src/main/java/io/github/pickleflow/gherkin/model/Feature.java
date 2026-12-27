@@ -14,7 +14,8 @@ import java.util.List;
  * @param language    Gherkin spoken language code (defaults to {@code "en"})
  * @param extended    whether Extended Gherkin annotation-tag syntax is enabled
  * @param name        feature title (defaults to empty string)
- * @param description feature description (defaults to empty string)
+ * @param description the description lines under its header as Gherkin keeps them: as written, indentation
+ *                    included, from its first text line to its last (defaults to empty string)
  * @param tags        unmodifiable list of feature-level tags
  * @param background  optional feature-level {@link Background}, or {@code null}
  * @param scenarios   unmodifiable list of top-level {@link Scenario} definitions
@@ -23,6 +24,7 @@ import java.util.List;
  * @param sourceUri   source resource URI, or {@code null}
  * @param line        1-based line number of the Feature header (defaults to {@code 1})
  * @param column      1-based column of its keyword, or {@code 0} if unknown
+ * @param rawKeyword  its keyword as written, such as {@code Funcionalidade}, or {@code null} when not known
  * @since 0.1.0
  */
 public record Feature(
@@ -37,7 +39,8 @@ public record Feature(
         List<Comment> comments,
         @Nullable URI sourceUri,
         int line,
-        int column
+        int column,
+        @Nullable String rawKeyword
 ) implements Located {
 
     /**
@@ -114,6 +117,38 @@ public record Feature(
     }
 
     /**
+     * A feature whose keyword as written is not known.
+     *
+     * @param language see the component
+     * @param extended see the component
+     * @param name see the component
+     * @param description see the component
+     * @param tags see the component
+     * @param background see the component
+     * @param scenarios see the component
+     * @param rules see the component
+     * @param comments see the component
+     * @param sourceUri see the component
+     * @param line see the component
+     * @param column see the component
+     */
+    public Feature(
+            String language,
+            boolean extended,
+            String name,
+            String description,
+            List<Tag> tags,
+            @Nullable Background background,
+            List<Scenario> scenarios,
+            List<Rule> rules,
+            List<Comment> comments,
+            @Nullable URI sourceUri,
+            int line,
+            int column) {
+        this(language, extended, name, description, tags, background, scenarios, rules, comments, sourceUri, line, column, null);
+    }
+
+    /**
      * Returns a new {@link Builder} for constructing {@link Feature} instances.
      *
      * @return a new builder
@@ -140,7 +175,8 @@ public record Feature(
                 .comments(comments)
                 .sourceUri(sourceUri)
                 .line(line)
-                .column(column);
+                .column(column)
+                .rawKeyword(rawKeyword);
     }
 
     /**
@@ -160,6 +196,7 @@ public record Feature(
         private @Nullable URI sourceUri;
         private int line = 1;
         private int column;
+        private @Nullable String rawKeyword;
 
         private Builder() {}
 
@@ -343,6 +380,15 @@ public record Feature(
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Funcionalidade}, or {@code null}
+         * @return this builder
+         */
+        public Builder rawKeyword(@Nullable String rawKeyword) {
+            this.rawKeyword = rawKeyword;
+            return this;
+        }
+
         /** @return the feature */
         public Feature build() {
             return new Feature(
@@ -357,7 +403,8 @@ public record Feature(
                     comments,
                     sourceUri,
                     line,
-                    column
+                    column,
+                    rawKeyword
             );
         }
     }

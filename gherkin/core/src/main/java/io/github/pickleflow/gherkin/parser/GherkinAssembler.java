@@ -67,7 +67,7 @@ final class GherkinAssembler {
         Feature.Builder feature = Feature.builder()
                 .language(tree.dialect(node).languageCode()).extended(tree.extended(node))
                 .name(name(node)).description(description(node)).tags(tags(node))
-                .sourceUri(source).line(line(keyword)).column(column(keyword));
+                .sourceUri(source).line(line(keyword)).column(column(keyword)).rawKeyword(keyword.text());
         SyntaxNode background = node.node(NodeKind.BACKGROUND);
         if (background != null) {
             feature.background(background(background));
@@ -80,7 +80,7 @@ final class GherkinAssembler {
     private Rule rule(SyntaxNode node) {
         SyntaxToken keyword = keyword(node);
         Rule.Builder rule = Rule.builder().name(name(node)).description(description(node)).tags(tags(node))
-                .sourceUri(source).line(line(keyword)).column(column(keyword));
+                .sourceUri(source).line(line(keyword)).column(column(keyword)).rawKeyword(keyword.text());
         SyntaxNode background = node.node(NodeKind.BACKGROUND);
         if (background != null) {
             rule.background(background(background));
@@ -92,13 +92,14 @@ final class GherkinAssembler {
     private Background background(SyntaxNode node) {
         SyntaxToken keyword = keyword(node);
         return Background.builder().name(name(node)).description(description(node)).steps(steps(node))
-                .line(line(keyword)).column(column(keyword)).build();
+                .line(line(keyword)).column(column(keyword)).rawKeyword(keyword.text()).build();
     }
 
     private Scenario scenario(SyntaxNode node) {
         SyntaxToken keyword = keyword(node);
         Scenario.Builder scenario = Scenario.builder().name(name(node)).description(description(node))
-                .tags(tags(node)).steps(steps(node)).sourceUri(source).line(line(keyword)).column(column(keyword));
+                .tags(tags(node)).steps(steps(node)).sourceUri(source).line(line(keyword)).column(column(keyword))
+                .rawKeyword(keyword.text());
         node.nodes(NodeKind.EXAMPLES).forEach(examples -> scenario.addExamples(examples(examples)));
         return scenario.build();
     }
@@ -106,7 +107,8 @@ final class GherkinAssembler {
     private Examples examples(SyntaxNode node) {
         SyntaxToken keyword = keyword(node);
         Examples.Builder examples = Examples.builder().name(name(node)).description(description(node))
-                .tags(tags(node)).sourceUri(source).line(line(keyword)).column(column(keyword));
+                .tags(tags(node)).sourceUri(source).line(line(keyword)).column(column(keyword))
+                .rawKeyword(keyword.text());
         SyntaxNode table = node.node(NodeKind.DATA_TABLE);
         List<SyntaxNode> rows = table != null ? table.nodes(NodeKind.ROW) : List.of();
         if (!rows.isEmpty()) {
@@ -172,17 +174,17 @@ final class GherkinAssembler {
                 comments.add(line(token));
             }
         }
+        // as Gherkin keeps it: each line as written, indentation included, from its first text line to its last
         List<String> lines = new ArrayList<>();
         for (int line = texts.firstKey(); line <= texts.lastKey(); line++) {
-            if (texts.containsKey(line)) {
-                lines.add(texts.get(line));
+            String text = texts.get(line);
+            if (text != null) {
+                lines.add(text);
             } else if (!comments.contains(line)) {
-                lines.add("");
+                lines.add(tree.lineText(line));
             }
         }
-        int margin = lines.stream().filter(l -> !l.isBlank())
-                .mapToInt(l -> l.length() - l.stripLeading().length()).min().orElse(0);
-        return String.join("\n", lines.stream().map(l -> l.isBlank() ? "" : l.substring(margin).stripTrailing()).toList());
+        return String.join("\n", lines);
     }
 
     // ------------------------------------------------------------------------------------------------

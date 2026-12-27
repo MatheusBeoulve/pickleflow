@@ -566,7 +566,7 @@ class ExtendedGherkinDocTest {
         Gherkin gherkin = DefaultGherkin.standard();
         Feature feature = gherkin.parse(COMPLETE_EXAMPLE, null).get(0);
 
-        assertThat(feature.description()).startsWith("As a shopper");
+        assertThat(feature.description()).startsWith("  As a shopper");
         assertThat(MetaTagValidator.of(SCHEMAS).strict(true).validate(feature)).isEmpty();
 
         Feature resolved = gherkin.expand(feature);

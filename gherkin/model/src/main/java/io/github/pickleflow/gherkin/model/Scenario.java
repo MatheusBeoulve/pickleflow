@@ -12,7 +12,8 @@ import java.util.List;
  * <p>When {@link #examples()} is non-empty, this scenario represents a parameterized Scenario Outline.</p>
  *
  * @param name        scenario name (defaults to empty string)
- * @param description description text (defaults to empty string)
+ * @param description the description lines under its header as Gherkin keeps them: as written, indentation
+ *                    included, from its first text line to its last (defaults to empty string)
  * @param tags        unmodifiable list of scenario tags
  * @param steps       unmodifiable list of {@link StepNode} steps
  * @param examples    unmodifiable list of {@link Examples} tables
@@ -21,6 +22,7 @@ import java.util.List;
  * @param column      1-based column of its keyword, or {@code 0} if unknown
  * @param origin      the Examples row it was expanded from, as an outline expands, or {@code null} for a scenario
  *                    read or built as such
+ * @param rawKeyword  its keyword as written, such as {@code Cenário}, or {@code null} when not known
  * @since 0.1.0
  */
 public record Scenario(
@@ -32,7 +34,8 @@ public record Scenario(
         @Nullable URI sourceUri,
         int line,
         int column,
-        @Nullable ExampleRow origin
+        @Nullable ExampleRow origin,
+        @Nullable String rawKeyword
 ) implements Located {
 
     /**
@@ -94,6 +97,32 @@ public record Scenario(
     }
 
     /**
+     * A scenario whose keyword as written is not known.
+     *
+     * @param name see the component
+     * @param description see the component
+     * @param tags see the component
+     * @param steps see the component
+     * @param examples see the component
+     * @param sourceUri see the component
+     * @param line see the component
+     * @param column see the component
+     * @param origin see the component
+     */
+    public Scenario(
+            String name,
+            String description,
+            List<Tag> tags,
+            List<StepNode> steps,
+            List<Examples> examples,
+            @Nullable URI sourceUri,
+            int line,
+            int column,
+            @Nullable ExampleRow origin) {
+        this(name, description, tags, steps, examples, sourceUri, line, column, origin, null);
+    }
+
+    /**
      * Returns a new {@link Builder} for constructing {@link Scenario} instances.
      *
      * @return a new builder
@@ -117,7 +146,8 @@ public record Scenario(
                 .sourceUri(sourceUri)
                 .line(line)
                 .column(column)
-                .origin(origin);
+                .origin(origin)
+                .rawKeyword(rawKeyword);
     }
 
     /**
@@ -133,6 +163,7 @@ public record Scenario(
         private @Nullable URI sourceUri;
         private int line = 1;
         private int column;
+        private @Nullable String rawKeyword;
         private @Nullable ExampleRow origin;
 
         private Builder() {}
@@ -272,9 +303,18 @@ public record Scenario(
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Cenário}, or {@code null}
+         * @return this builder
+         */
+        public Builder rawKeyword(@Nullable String rawKeyword) {
+            this.rawKeyword = rawKeyword;
+            return this;
+        }
+
         /** @return the scenario */
         public Scenario build() {
-            return new Scenario(name, description, tags, steps, examples, sourceUri, line, column, origin);
+            return new Scenario(name, description, tags, steps, examples, sourceUri, line, column, origin, rawKeyword);
         }
     }
 }

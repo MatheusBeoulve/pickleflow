@@ -10,13 +10,15 @@ import java.util.List;
  * Immutable representation of a business Rule block in a Gherkin feature file.
  *
  * @param name        rule title (defaults to empty string)
- * @param description description text (defaults to empty string)
+ * @param description the description lines under its header as Gherkin keeps them: as written, indentation
+ *                    included, from its first text line to its last (defaults to empty string)
  * @param tags        unmodifiable list of rule-level tags
  * @param background  optional rule-specific {@link Background}, or {@code null}
  * @param scenarios   unmodifiable list of scenarios illustrating this rule
  * @param sourceUri   the file it was read from, or {@code null}
  * @param line        1-based line number in the source document (defaults to {@code 1})
  * @param column      1-based column of its keyword, or {@code 0} if unknown
+ * @param rawKeyword  its keyword as written, such as {@code Regra}, or {@code null} when not known
  * @since 0.1.0
  */
 public record Rule(
@@ -27,7 +29,8 @@ public record Rule(
         List<Scenario> scenarios,
         @Nullable URI sourceUri,
         int line,
-        int column
+        int column,
+        @Nullable String rawKeyword
 ) implements Located {
 
     /**
@@ -70,6 +73,30 @@ public record Rule(
     }
 
     /**
+     * A rule whose keyword as written is not known.
+     *
+     * @param name see the component
+     * @param description see the component
+     * @param tags see the component
+     * @param background see the component
+     * @param scenarios see the component
+     * @param sourceUri see the component
+     * @param line see the component
+     * @param column see the component
+     */
+    public Rule(
+            String name,
+            String description,
+            List<Tag> tags,
+            @Nullable Background background,
+            List<Scenario> scenarios,
+            @Nullable URI sourceUri,
+            int line,
+            int column) {
+        this(name, description, tags, background, scenarios, sourceUri, line, column, null);
+    }
+
+    /**
      * Returns a new {@link Builder} for constructing {@link Rule} instances.
      *
      * @return a new builder
@@ -92,7 +119,8 @@ public record Rule(
                 .scenarios(scenarios)
                 .sourceUri(sourceUri)
                 .line(line)
-                .column(column);
+                .column(column)
+                .rawKeyword(rawKeyword);
     }
 
     /**
@@ -108,6 +136,7 @@ public record Rule(
         private @Nullable URI sourceUri;
         private int line = 1;
         private int column;
+        private @Nullable String rawKeyword;
 
         private Builder() {}
 
@@ -219,9 +248,18 @@ public record Rule(
             return this;
         }
 
+        /**
+         * @param rawKeyword the keyword as written, such as {@code Regra}, or {@code null}
+         * @return this builder
+         */
+        public Builder rawKeyword(@Nullable String rawKeyword) {
+            this.rawKeyword = rawKeyword;
+            return this;
+        }
+
         /** @return the rule */
         public Rule build() {
-            return new Rule(name, description, tags, background, scenarios, sourceUri, line, column);
+            return new Rule(name, description, tags, background, scenarios, sourceUri, line, column, rawKeyword);
         }
     }
 }
