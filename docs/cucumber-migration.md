@@ -261,9 +261,14 @@ Once your suite passes on PickleFlow, you can adopt Extended Gherkin features on
   capture group, or through a default parameter transformer.
 * **cucumber-spring**: scenarios run in parallel unless PickleFlow is told otherwise, so beans shared by scenarios,
   such as a database or a singleton holding state, must keep each scenario's data apart, as under Cucumber's parallel
-  execution. Class-level `@Transactional` on the `@CucumberContextConfiguration` class does not open a transaction per
-  scenario: use hooks, as Cucumber's own Spring example does. A glue class carrying `@Component`, which Cucumber
-  refuses, runs as the Spring bean the context holds when its component scan finds it.
+  execution. Class-level `@Transactional` on the `@CucumberContextConfiguration` class opens a test transaction per
+  scenario, rolled back when it ends, as on a JUnit test class; under Cucumber it does nothing, so remove it if your
+  scenarios rely on what they commit. Glue classes are made by PickleFlow with a bean's life, not registered in the
+  context: `@Autowired`, `@Value` and the post processors apply, but the context cannot look one up, and a `@Lookup`
+  method on one is not overridden, so it runs its own body. Take an `ObjectProvider` instead, or mark the class
+  `@Component`: a glue class carrying it, which Cucumber refuses, runs as the Spring bean the context holds when its
+  component scan finds it, `@Lookup` methods included. With `@SpringScenarios` in place of
+  `@CucumberContextConfiguration`, a `@Lookup` method on glue that is no bean is an error of the build.
 * **cucumber-guice**: the `guice.injector-source` property, deprecated in Cucumber, is not read: implement
   `InjectorSource` in a glue class. An injector serves one scenario at a time, as under Cucumber it serves one
   thread's: scenarios running together each have their own, so its singletons are shared by the scenarios it serves
