@@ -58,6 +58,10 @@ Feature: Step classes other than the @SpringScenarios class use Spring
     When an order for "tea" is placed
     Then a step class's @EventListener method heard "tea"
 
+  Scenario: @EventListener conditions, order and the events listeners return
+    When an order for "cake" is placed
+    Then a step class's @EventListener methods heard, in order, "ship cake, shipped cake, cake"
+
   Scenario: A test transaction rolls back one scenario's writes
     Given no orders are stored
     When an order for "tea" is placed

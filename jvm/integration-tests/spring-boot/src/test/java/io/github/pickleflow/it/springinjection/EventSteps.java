@@ -5,6 +5,7 @@ import io.github.pickleflow.glue.annotation.api.Then;
 import io.github.pickleflow.glue.annotation.api.When;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.event.EventListener;
+import org.springframework.core.annotation.Order;
 import org.springframework.test.context.event.ApplicationEvents;
 
 import java.util.ArrayList;
@@ -28,6 +29,18 @@ public class EventSteps {
         heard.add(placed.item());
     }
 
+    @EventListener(condition = "#a0.item() == 'cake'")
+    @Order(1)
+    OrderShipped ship(OrderPlaced placed) {
+        heard.add("ship " + placed.item());
+        return new OrderShipped(placed.item());
+    }
+
+    @EventListener
+    void shipped(OrderShipped shipped) {
+        heard.add("shipped " + shipped.item());
+    }
+
     @When("an order for {string} is placed")
     public void place(String item) {
         orders.place(item);
@@ -41,6 +54,11 @@ public class EventSteps {
     @Then("a step class's @EventListener method heard {string}")
     public void heard(String item) {
         assertThat(heard).containsExactly(item);
+    }
+
+    @Then("a step class's @EventListener methods heard, in order, {string}")
+    public void heardInOrder(String items) {
+        assertThat(heard).containsExactly(items.split(", "));
     }
 
     @Given("no orders are stored")

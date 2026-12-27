@@ -4,24 +4,33 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEvent;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.PayloadApplicationEvent;
+import org.springframework.context.event.ApplicationListenerMethodAdapter;
 import org.springframework.context.event.EventListener;
-import org.springframework.context.event.GenericApplicationListener;
-import org.springframework.core.ResolvableType;
+import org.springframework.context.expression.BeanFactoryResolver;
+import org.springframework.context.expression.MethodBasedEvaluationContext;
+import org.springframework.core.DefaultParameterNameDiscoverer;
+import org.springframework.core.ParameterNameDiscoverer;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.annotation.MergedAnnotations;
+import org.springframework.expression.Expression;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.util.ClassUtils;
+import org.springframework.util.ObjectUtils;
 import org.springframework.util.ReflectionUtils;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
 /**
  * Listens for a glue object's {@link EventListener} methods while its scope runs, as a bean's listen while the context
- * runs: an event reaches the glue object when it is published on a thread running the glue object's scope, as
- * cucumber-spring delivers to the glue of the scenario its thread runs.
+ * runs, through Spring's own {@link ApplicationListenerMethodAdapter}: the event types, payloads, {@code classes},
+ * {@code @Order}, {@code condition} and the events a method returns, published in turn, are as for a bean. An event
+ * reaches the glue object when it is published on a thread running the glue object's scope, as cucumber-spring
+ * delivers to the glue of the scenario its thread runs.
  */
 final class GlueEventListeners {
 
@@ -29,31 +38,36 @@ final class GlueEventListeners {
     private static final String TRANSACTIONAL_EVENT_LISTENER =
             "org.springframework.transaction.event.TransactionalEventListener";
 
+    private static final SpelExpressionParser PARSER = new SpelExpressionParser();
+    private static final ParameterNameDiscoverer PARAMETER_NAMES = new DefaultParameterNameDiscoverer();
+
     private GlueEventListeners() {}
 
     /**
      * Adds a listener to {@code context} for each {@link EventListener} method of {@code glue}.
      *
      * @param context the context publishing the events
-     * @param glue    the glue object
+     * @param glue    the glue object, or what stands for it, such as a proxy
      * @param running whether the glue object's scope runs on the current thread
      * @return the listeners added, to remove when the glue object is destroyed
-     * @throws IllegalStateException for an {@link EventListener} with a {@code condition}, or one only a
-     *                               transaction publishes, such as {@code @TransactionalEventListener}
+     * @throws IllegalStateException for a {@code @TransactionalEventListener}, which only a transaction publishes
      */
     static List<ApplicationListener<?>> add(ConfigurableApplicationContext context, Object glue,
                                             BooleanSupplier running) {
         List<ApplicationListener<?>> added = new ArrayList<>();
-        ReflectionUtils.doWithMethods(glue.getClass(), method -> {
-            EventListener listener = AnnotatedElementUtils.findMergedAnnotation(method, EventListener.class);
-            if (listener == null || method.isBridge() || method.getDeclaringClass() == Object.class) {
+        Class<?> type = ClassUtils.getUserClass(glue);
+        ReflectionUtils.doWithMethods(type, method -> {
+            if (method.isBridge() || !AnnotatedElementUtils.hasAnnotation(method, EventListener.class)) {
                 return;
             }
-            check(method, listener);
-            GlueListener made = new GlueListener(glue, method, eventTypes(method, listener), running);
-            context.addApplicationListener(made);
-            added.add(made);
-        });
+            if (MergedAnnotations.from(method).isPresent(TRANSACTIONAL_EVENT_LISTENER)) {
+                throw new IllegalStateException("@TransactionalEventListener is not supported on glue: "
+                        + method.getDeclaringClass().getName() + "#" + method.getName());
+            }
+            GlueListener listener = new GlueListener(context, glue, type, method, running);
+            context.addApplicationListener(listener);
+            added.add(listener);
+        }, method -> method.getDeclaringClass() != Object.class);
         return List.copyOf(added);
     }
 
@@ -67,103 +81,124 @@ final class GlueEventListeners {
         }
     }
 
-    private static void check(Method method, EventListener listener) {
-        String where = method.getDeclaringClass().getName() + "#" + method.getName();
-        if (!listener.condition().isEmpty()) {
-            throw new IllegalStateException("@EventListener(condition = ...) is not supported on glue: " + where);
-        }
-        if (MergedAnnotations.from(method).isPresent(TRANSACTIONAL_EVENT_LISTENER)) {
-            throw new IllegalStateException("@TransactionalEventListener is not supported on glue: " + where);
-        }
-        if (method.getParameterCount() > 1) {
-            throw new IllegalStateException("An @EventListener method of glue takes one event at most: " + where);
-        }
-    }
+    /**
+     * Spring's listener of one {@link EventListener} method, calling it on the glue object rather than a bean it looks
+     * up, and only for events of the glue object's scope. Spring evaluates a {@code condition} and publishes what the
+     * method returns with what only its own scanning sets up, so this does both itself, as Spring does.
+     */
+    private static final class GlueListener extends ApplicationListenerMethodAdapter {
 
-    private static List<ResolvableType> eventTypes(Method method, EventListener listener) {
-        List<ResolvableType> types = new ArrayList<>();
-        for (Class<?> declared : listener.classes()) {
-            types.add(ResolvableType.forClass(declared));
-        }
-        if (types.isEmpty()) {
-            if (method.getParameterCount() == 0) {
-                throw new IllegalStateException("An @EventListener method of glue without a parameter names its "
-                        + "event classes: " + method.getDeclaringClass().getName() + "#" + method.getName());
-            }
-            types.add(ResolvableType.forMethodParameter(method, 0));
-        }
-        return types;
-    }
-
-    /** One {@link EventListener} method of a glue object. */
-    private static final class GlueListener implements GenericApplicationListener {
-
+        private final ConfigurableApplicationContext context;
         private final Object glue;
         private final Method method;
-        private final List<ResolvableType> eventTypes;
         private final BooleanSupplier running;
+        private final @Nullable Expression condition;
 
-        GlueListener(Object glue, Method method, List<ResolvableType> eventTypes, BooleanSupplier running) {
+        GlueListener(ConfigurableApplicationContext context, Object glue, Class<?> type, Method method,
+                     BooleanSupplier running) {
+            super("pickleflow.glue." + type.getName(), type, method);
+            this.context = context;
             this.glue = glue;
-            this.method = method;
-            this.eventTypes = eventTypes;
+            this.method = getTargetMethod();
             this.running = running;
-            ReflectionUtils.makeAccessible(method);
+            String expression = super.getCondition();
+            this.condition = expression == null || expression.isBlank() ? null : PARSER.parseExpression(expression);
         }
 
         @Override
-        public boolean supportsEventType(ResolvableType eventType) {
-            for (ResolvableType declared : eventTypes) {
-                if (declared.isAssignableFrom(eventType)) {
-                    return true;
-                }
-                if (PayloadApplicationEvent.class.isAssignableFrom(eventType.toClass())) {
-                    ResolvableType payload = eventType.as(PayloadApplicationEvent.class).getGeneric();
-                    if (declared.isAssignableFrom(payload)
-                            || (payload.hasUnresolvableGenerics() && declared.toClass() != Object.class
-                            && !ApplicationEvent.class.isAssignableFrom(declared.toClass()))) {
-                        return true;
-                    }
-                }
-            }
-            return false;
+        protected Object getTargetBean() {
+            return glue;
+        }
+
+        /** None for Spring to evaluate: {@link #processEvent} evaluates it, as Spring would. */
+        @Override
+        protected @Nullable String getCondition() {
+            return null;
         }
 
         @Override
-        public void onApplicationEvent(ApplicationEvent event) {
+        public void processEvent(ApplicationEvent event) {
             if (!running.getAsBoolean()) {
                 return;
             }
-            Object argument = argument(event);
-            if (argument == null) {
+            @Nullable Object[] args = resolveArguments(event);
+            if (args == null || !matches(event, args)) {
                 return;
             }
-            try {
-                if (method.getParameterCount() == 0) {
-                    method.invoke(glue);
-                } else {
-                    method.invoke(glue, argument);
-                }
-            } catch (InvocationTargetException e) {
-                ReflectionUtils.rethrowRuntimeException(e.getTargetException());
-            } catch (IllegalAccessException e) {
-                throw new IllegalStateException("Cannot call " + method, e);
+            Object result = doInvoke(args);
+            if (result != null) {
+                handleResult(result);
             }
         }
 
-        /** What the method takes of {@code event}: the event, or its payload; {@code null} when neither fits. */
-        private @Nullable Object argument(ApplicationEvent event) {
-            if (method.getParameterCount() == 0) {
-                return event;
+        private boolean matches(ApplicationEvent event, @Nullable Object[] args) {
+            if (condition == null) {
+                return true;
             }
-            Class<?> parameter = method.getParameterTypes()[0];
-            if (parameter.isInstance(event)) {
-                return event;
+            MethodBasedEvaluationContext evaluation =
+                    new MethodBasedEvaluationContext(new Root(event, args), method, args, PARAMETER_NAMES);
+            evaluation.setBeanResolver(new BeanFactoryResolver(context.getBeanFactory()));
+            Object value = condition.getValue(evaluation);
+            return Boolean.TRUE.equals(value) || (value instanceof String text
+                    && ("true".equalsIgnoreCase(text) || "on".equalsIgnoreCase(text)
+                    || "yes".equalsIgnoreCase(text) || "1".equals(text)));
+        }
+
+        @Override
+        protected void handleResult(Object result) {
+            if (result instanceof CompletionStage<?> stage) {
+                stage.whenComplete((published, failure) -> {
+                    if (failure != null) {
+                        handleAsyncError(failure);
+                    } else if (published != null) {
+                        publish(published);
+                    }
+                });
+            } else {
+                publish(result);
             }
-            if (event instanceof PayloadApplicationEvent<?> payload && parameter.isInstance(payload.getPayload())) {
-                return payload.getPayload();
+        }
+
+        private void publish(Object result) {
+            if (result.getClass().isArray()) {
+                for (Object event : ObjectUtils.toObjectArray(result)) {
+                    publishOne(event);
+                }
+            } else if (result instanceof Collection<?> events) {
+                for (Object event : events) {
+                    publishOne(event);
+                }
+            } else {
+                publishOne(result);
             }
-            return null;
+        }
+
+        private void publishOne(@Nullable Object event) {
+            if (event != null) {
+                context.publishEvent(event);
+            }
+        }
+    }
+
+    /** What a {@code condition} reads as {@code #root}, as Spring gives it: the event and the method's arguments. */
+    static final class Root {
+
+        private final ApplicationEvent event;
+        private final @Nullable Object[] args;
+
+        Root(ApplicationEvent event, @Nullable Object[] args) {
+            this.event = event;
+            this.args = args;
+        }
+
+        /** @return the event, as {@code #root.event} reads it */
+        public ApplicationEvent getEvent() {
+            return event;
+        }
+
+        /** @return the arguments, as {@code #root.args} reads them */
+        public @Nullable Object[] getArgs() {
+            return args;
         }
     }
 }
