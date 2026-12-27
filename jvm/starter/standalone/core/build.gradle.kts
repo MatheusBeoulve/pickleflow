@@ -2,7 +2,7 @@ plugins {
     id("pickleflow.library-conventions")
 }
 
-description = "Shared runner-agnostic standalone starter wiring Guice DI, SmallRye Config, and reporters."
+description = "Shared runner-agnostic standalone starter wiring Guice DI, SmallRye Config, and reporters, with @GuiceScenarios for scenarios run with injectors of their own."
 
 pickleflow {
     javacLint.set("all,-processing,-requires-automatic,-requires-transitive-automatic,-exports")

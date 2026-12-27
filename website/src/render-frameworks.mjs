@@ -43,7 +43,15 @@ See [Architecture & Modules](architecture.md#bom--starters) for the full list of
 
 ## Scoped Framework Contexts (\`@ConfiguredBy\`)
 
-\`ConfigurationScope.runIn(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. \`@SpringScenarios\` and \`@MicronautScenarios\` are such bindings, made with the class carrying them. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
+\`ConfigurationScope.runIn(Lifetime)\` and \`Execution.proceed(Lifetime)\` let a \`@ConfiguredBy\` tag bind a 3rd-party DI or test context to any feature, rule, or scenario scope. \`@GuiceScenarios\`, \`@SpringScenarios\` and \`@MicronautScenarios\` are such bindings, made with the class carrying them. Both \`SpringTestConfigurer\` and \`MicronautContextConfigurer\` use reference-counted leases so parallel scenarios never observe a closed context, and layer scoped properties over the runner's \`Configuration\`.
+
+### Guice scenarios (\`@GuiceScenarios\`, standalone starter)
+
+Guice has no test annotations of its own, so \`@GuiceScenarios\` names the modules a scenario's injector is made of. The injector is made once in a run for the class carrying it, with the run's \`Configuration\` bound so a module's \`@Provides\` methods can take it, and its singletons are shared by the scenarios it serves. In each scenario the glue, and the classes its constructors take that Guice would build anew for each lookup, are made once and closed when the scenario ends. \`@Where\` narrows the scenarios it serves, with the same one-context rule.
+
+\`\`\`java
+${project.quickStart.guiceScenariosExample}
+\`\`\`
 
 ### Spring Boot scenarios (\`@SpringScenarios\`)
 

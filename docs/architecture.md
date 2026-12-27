@@ -30,7 +30,7 @@ Drop-in dependencies and bill of materials for quick adoption: each stack's star
 | Artifact | Path | Responsibility |
 |---|---|---|
 | `pickleflow-bom` | [`bom/`](../bom) | Bill of Materials aligning versions across all PickleFlow artifacts |
-| `pickleflow-starter-standalone` | [`jvm/starter/standalone/core/`](../jvm/starter/standalone/core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters |
+| `pickleflow-starter-standalone` | [`jvm/starter/standalone/core/`](../jvm/starter/standalone/core) | Shared standalone starter wiring Guice DI, SmallRye Config, and reporters, with @GuiceScenarios for injectors of their own |
 | `pickleflow-starter-standalone-junit5` | [`jvm/starter/standalone/junit5/`](../jvm/starter/standalone/junit5) | All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters |
 | `pickleflow-starter-standalone-testng` | [`jvm/starter/standalone/testng/`](../jvm/starter/standalone/testng) | Standalone TestNG starter with Guice DI, SmallRye Config, and reporters |
 | `pickleflow-starter-spring-boot` | [`jvm/starter/spring-boot/core/`](../jvm/starter/spring-boot/core) | Shared Spring Boot starter: the run's glue from a plain Spring context |

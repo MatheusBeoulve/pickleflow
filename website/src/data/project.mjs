@@ -394,7 +394,7 @@ public final class RetryPolicy implements Middleware {
         description: "Drop-in dependencies and bill of materials for quick adoption: each stack's starter, and the one that adds JUnit 5 or TestNG to it.",
         modules: [
           { artifact: "pickleflow-bom", path: "bom", role: "Bill of Materials aligning versions across all PickleFlow artifacts" },
-          { artifact: "pickleflow-starter-standalone", path: "jvm/starter/standalone/core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters" },
+          { artifact: "pickleflow-starter-standalone", path: "jvm/starter/standalone/core", role: "Shared standalone starter wiring Guice DI, SmallRye Config, and reporters, with @GuiceScenarios for injectors of their own" },
           { artifact: "pickleflow-starter-standalone-junit5", path: "jvm/starter/standalone/junit5", role: "All-in-one starter with JUnit Platform, Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-standalone-testng", path: "jvm/starter/standalone/testng", role: "Standalone TestNG starter with Guice DI, SmallRye Config, and reporters" },
           { artifact: "pickleflow-starter-spring-boot", path: "jvm/starter/spring-boot/core", role: "Shared Spring Boot starter: the run's glue from a plain Spring context" },
@@ -580,6 +580,23 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+}`,
+      guiceScenariosExample: `public final class ShopModule extends AbstractModule {
+    @Provides
+    @Singleton
+    PaymentGateway payments(Configuration configuration) {
+        return new SandboxGateway(configuration.get("payments.url", String.class).orElseThrow());
+    }
+}
+
+@GuiceScenarios(modules = ShopModule.class)
+@Where("@checkout")
+public class CheckoutSteps {
+    private final Checkout checkout;  // made for the scenario, shared by its glue
+
+    public CheckoutSteps(Checkout checkout) {
+        this.checkout = checkout;
+    }
 }`,
       springScenariosExample: `@SpringScenarios
 @Where("@checkout")

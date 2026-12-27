@@ -1,12 +1,12 @@
 import com.google.inject.Module;
 import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
-import io.github.pickleflow.starter.standalone.GuiceModuleProvider;
 import io.github.pickleflow.starter.standalone.StandaloneConfigurationProvider;
 import io.github.pickleflow.starter.standalone.StandaloneObjectContainerProvider;
 
 /**
- * Shared runner-agnostic standalone PickleFlow starter wiring SmallRye Config, Guice 7, and reporters.
+ * Shared runner-agnostic standalone PickleFlow starter wiring SmallRye Config, Guice 7, and reporters; scenarios get
+ * injectors of their own from {@code @GuiceScenarios} classes.
  */
 module io.github.pickleflow.starter.standalone {
     requires transitive io.github.pickleflow.glue.annotation.api;
@@ -20,7 +20,6 @@ module io.github.pickleflow.starter.standalone {
     exports io.github.pickleflow.starter.standalone;
 
     uses Module;
-    uses GuiceModuleProvider;
 
     provides ConfigurationProvider with StandaloneConfigurationProvider;
     provides ObjectContainerProvider with StandaloneObjectContainerProvider;
