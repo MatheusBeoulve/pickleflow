@@ -132,6 +132,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
     }
 
     @Override
+    @SuppressWarnings("resource") // bind transfers ownership to the scope
     public void configure(ConfigurationScope scope) {
         Objects.requireNonNull(scope, "scope");
         // the contexts kept for later scopes of the run close when it ends; handed once per run however often

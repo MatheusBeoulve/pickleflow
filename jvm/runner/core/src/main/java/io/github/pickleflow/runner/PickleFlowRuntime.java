@@ -427,7 +427,6 @@ public final class PickleFlowRuntime {
                         : Runtime.getRuntime().availableProcessors();
                 List<FailureClassifier> classifiers = ServiceLoader.load(FailureClassifier.class, loader).stream()
                         .map(ServiceLoader.Provider::get)
-                        .map(FailureClassifier.class::cast)
                         .sorted(Comparator.comparingInt(FailureClassifier::order))
                         .toList();
                 DefaultEngine engine = new DefaultEngine(engineParallelism, Clock.systemUTC(), classifiers);

@@ -169,6 +169,9 @@ public class PickleFlowExecutionIntegrationTest extends LightJavaCodeInsightFixt
         PsiElement outline = feature.findElementAt(text.indexOf("Scenario Outline:"));
         PsiElement examples = feature.findElementAt(text.indexOf("Examples:"));
         PsiElement row = feature.findElementAt(text.indexOf("| 1 |"));
+        assertNotNull(outline);
+        assertNotNull(examples);
+        assertNotNull(row);
         PickleFlowRunLineMarkerContributor contributor = new PickleFlowRunLineMarkerContributor();
         PickleFlowTestTreeSettings settings = PickleFlowTestTreeSettings.getInstance();
         try {

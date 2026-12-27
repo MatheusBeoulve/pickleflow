@@ -1600,7 +1600,7 @@ public final class GlueReader<C, M, A> {
                 continue;
             }
             int order = values.get("order") instanceof Integer value ? value : 0;
-            if (takesClass && onClass != null) {
+            if (takesClass) {
                 keepExclusive(exclusive, values.get("exclusive"), onClass, impl);
                 keepExclusive(exclusiveOnClass, values.get("exclusiveOnClass"), onClass, impl);
                 keepUnsupported(values.get("unsupported"), values.get("managed"));

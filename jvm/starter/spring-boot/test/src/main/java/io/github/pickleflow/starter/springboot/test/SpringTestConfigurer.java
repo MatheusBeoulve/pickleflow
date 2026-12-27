@@ -755,7 +755,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             try {
                 resolved = glueBeans().resolveParameter(parameter);
             } catch (BeansException e) {
-                throw (NoSuchElementException) new NoSuchElementException(e.getMessage()).initCause(e);
+                throw new NoSuchElementException(e.getMessage(), e);
             }
             if (resolved == null) {
                 throw new NoSuchElementException("No Spring bean available for " + parameter);

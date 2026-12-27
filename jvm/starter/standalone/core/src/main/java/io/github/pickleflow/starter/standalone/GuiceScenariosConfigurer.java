@@ -263,7 +263,7 @@ public final class GuiceScenariosConfigurer implements ContextConfigurer {
             try {
                 return injector.getInstance(key);
             } catch (ConfigurationException e) {
-                throw (NoSuchElementException) new NoSuchElementException(e.getMessage()).initCause(e);
+                throw new NoSuchElementException(e.getMessage(), e);
             }
         }
 

@@ -467,6 +467,7 @@ public final class CucumberAdapters {
         private final io.github.pickleflow.platform.api.@Nullable Status status;
         private final @Nullable Throwable failure;
 
+        @SuppressWarnings("resource") // execution owns the lifetime
         private AdaptedTestCaseState(Execution execution, @Nullable Throwable failure) {
             this.execution = execution;
             // the scenario the hook runs in: around a step, which opens no lifetime, its lifetime's node

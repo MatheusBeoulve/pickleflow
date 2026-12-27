@@ -48,6 +48,7 @@ final class ExecutionConfigurationScope implements ConfigurationScope {
     }
 
     @Override
+    @SuppressWarnings("resource") // ownership transfers to execution.lifetime().onClose
     public void runIn(Lifetime lifetime) {
         Objects.requireNonNull(lifetime, "lifetime");
         if (finished) {

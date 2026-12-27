@@ -161,7 +161,8 @@ val cucumberTest = tasks.register<Test>("cucumberTest") {
     description = "Runs the target project's scenarios with Cucumber and writes cucumber.json."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
-    classpath = sourceSets.test.get().runtimeClasspath
+    // Exclude PickleFlow compat modules so Cucumber runs unmodified against its own runtime.
+    classpath = sourceSets.test.get().runtimeClasspath.filter { !it.name.startsWith("pickleflow-") }
     useJUnitPlatform {
         includeEngines("cucumber")
     }

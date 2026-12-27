@@ -215,7 +215,7 @@ public final class CdiScenariosConfigurer implements ContextConfigurer {
                 return cdi.getInstance(type);
             }
             Optional<T> given = original.findInstance(type);
-            return given.isPresent() ? given.get() : type.cast(root().glueOf(type));
+            return given.orElseGet(() -> type.cast(root().glueOf(type)));
         }
 
         private ScenarioLifetime root() {
