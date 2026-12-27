@@ -63,3 +63,9 @@ Feature: Step classes other than the @MicronautScenarios class use Micronaut
     Given no orders are stored
     When an order for "coffee" is placed
     Then 1 order is stored
+
+  Scenario: The context gives no step class without a bean definition
+    Then the context has no step class without a bean definition to give
+
+  Scenario: The context makes its own object of a step class with a bean definition
+    Then the context gives a new object of a step class with a bean definition, not the scenario's
