@@ -38,6 +38,8 @@ public final class JvmProblems {
                     "the annotation attribute at fault, when it is one, such as example"));
             case WHERE_INVALID -> List.of(new CodeCatalog.Argument(GlueReader.QUERY, false,
                     "the @Where query that cannot be read, when it is one"));
+            case HOOK_SCOPE_UNKNOWN -> List.of(new CodeCatalog.Argument(GlueReader.SCOPE, false,
+                    "the scope no node opens, as written but stripped"));
             default -> List.of();
         };
     }

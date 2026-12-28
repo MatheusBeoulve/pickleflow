@@ -99,6 +99,8 @@ public final class GlueReader<C, M, A> {
     public static final String ATTRIBUTE = "attribute";
     /** The argument of a problem naming the {@code @Where} query at fault. */
     public static final String QUERY = "query";
+    /** The argument of a problem naming the hook scope at fault, as written but stripped. */
+    public static final String SCOPE = "scope";
     /** {@code @Observer}. */
     public static final String OBSERVER = "io.github.pickleflow.glue.annotation.api.Observer";
     /** {@code @ParameterType}. */
@@ -1437,7 +1439,8 @@ public final class GlueReader<C, M, A> {
         String scope = binding.get("scope") instanceof String text ? text.strip() : "";
         if (!SCOPES.contains(scope)) {
             report(JvmProblem.HOOK_SCOPE_UNKNOWN, owner, method,
-                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step");
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step",
+                    Map.of(SCOPE, scope));
             return null;
         }
         List<JvmType> params = backend.parameterTypes(method);
@@ -1454,7 +1457,8 @@ public final class GlueReader<C, M, A> {
         String scope = declaration.scope().strip();
         if (!SCOPES.contains(scope)) {
             report(JvmProblem.HOOK_SCOPE_UNKNOWN, owner, method,
-                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step");
+                    "no node opens the scope '" + scope + "'; the scopes are run, feature, rule, scenario and step",
+                    Map.of(SCOPE, scope));
             return null;
         }
         return buildHook(owner, method, scope, declaration.phase(), declaration.order(), declaration.tagExpression(),

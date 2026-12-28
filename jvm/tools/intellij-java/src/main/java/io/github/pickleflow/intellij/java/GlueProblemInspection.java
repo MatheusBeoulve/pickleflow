@@ -89,8 +89,7 @@ public abstract class GlueProblemInspection extends AbstractBaseUastLocalInspect
     }
 
     private static LocalQuickFix[] fixes(GlueProblems.Shown problem) {
-        return problem.fix() == null ? LocalQuickFix.EMPTY_ARRAY
-                : new LocalQuickFix[]{new IntentionWrapper(problem.fix())};
+        return problem.fixes().stream().map(IntentionWrapper::new).toArray(LocalQuickFix[]::new);
     }
 
     /** Problems of step definitions. */

@@ -7,6 +7,7 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiParameter;
+import io.github.pickleflow.glue.annotation.api.Around;
 import io.github.pickleflow.glue.annotation.api.Where;
 import io.github.pickleflow.glue.model.api.GlueProblem;
 import io.github.pickleflow.glue.model.api.GlueStep;
@@ -30,13 +31,15 @@ import java.util.Set;
 /**
  * Where what the shared glue rules ({@link GlueReader}) find wrong with a class or method of JVM sources (Java,
  * Kotlin, Groovy, read through UAST) is shown, as the build reports it: on the class or method it is about, at the
- * pattern, parameter, attribute or query at fault when the rules say which. A step refused for converters its reach
- * does not cover shows each of them where it is used: on its placeholder, or on its trailing table or DocString
- * parameter, with the edit widening it. The {@link GlueProblemInspection}s show them, each its family's.
+ * pattern, parameter, attribute, query or {@code @Around} scope at fault when the rules say which, with the edits
+ * fixing it where there are some. A step refused for converters its reach does not cover shows each of them where it
+ * is used: on its placeholder, or on its trailing table or DocString parameter, with the edit widening it. The
+ * {@link GlueProblemInspection}s show them, each its family's.
  */
 final class GlueProblems {
 
     private static final String WHERE = Where.class.getName();
+    private static final String AROUND = Around.class.getName();
 
     private GlueProblems() {}
 
@@ -48,10 +51,15 @@ final class GlueProblems {
      * @param range   where in {@code element}
      * @param message what is shown
      * @param warning whether it is a warning rather than an error
-     * @param fix     the edit offered, if any
+     * @param fixes   the edits offered, the likeliest first
      */
     record Shown(JvmProblem problem, PsiElement element, TextRange range, String message, boolean warning,
-                 @Nullable IntentionAction fix) {}
+                 List<IntentionAction> fixes) {
+
+        Shown {
+            fixes = List.copyOf(fixes);
+        }
+    }
 
     /**
      * Where in the sources a problem is shown: a part of an element of them.
@@ -73,25 +81,30 @@ final class GlueProblems {
         private final Set<String> seen = new HashSet<>();
 
         void add(JvmProblem problem, PsiElement element, TextRange range, String message, boolean warning,
-                 @Nullable IntentionAction fix) {
+                 List<IntentionAction> fixes) {
             TextRange absolute = range.shiftRight(element.getTextRange().getStartOffset());
             if (seen.add(absolute + message)) {
-                shown.add(new Shown(problem, element, range, message, warning, fix));
+                shown.add(new Shown(problem, element, range, message, warning, fixes));
             }
         }
 
         void add(GlueProblem<PsiClass, PsiMethod> problem, String label, At at) {
-            add(problem.problem(), at.element(), at.range(),
-                    label.isEmpty() ? problem.message() : label + ": " + problem.message(),
-                    problem.problem().severity() == DiagnosticReport.Severity.WARNING, fix(problem));
+            add(problem, label, at, fixes(problem));
         }
 
-        /** The edit fixing what the rules found, where there is one. */
-        private static @Nullable IntentionAction fix(GlueProblem<PsiClass, PsiMethod> problem) {
+        void add(GlueProblem<PsiClass, PsiMethod> problem, String label, At at, List<IntentionAction> fixes) {
+            add(problem.problem(), at.element(), at.range(),
+                    label.isEmpty() ? problem.message() : label + ": " + problem.message(),
+                    problem.problem().severity() == DiagnosticReport.Severity.WARNING, fixes);
+        }
+
+        /** The edits fixing what the rules found, where there are some. */
+        private static List<IntentionAction> fixes(GlueProblem<PsiClass, PsiMethod> problem) {
             if (problem.problem() == JvmProblem.GLUE_METHOD_NOT_CALLABLE && problem.method() != null) {
-                return GlueMakePublicFix.of(problem.method());
+                GlueMakePublicFix fix = GlueMakePublicFix.of(problem.method());
+                return fix == null ? List.of() : List.of(fix);
             }
-            return null;
+            return List.of();
         }
     }
 
@@ -133,6 +146,16 @@ final class GlueProblems {
                     at.add(type);
                 }
             }
+            String scope = problem.arguments().get(GlueReader.SCOPE);
+            if (scope != null) {
+                List<PsiElement> literals = scopeLiterals(method, scope);
+                for (PsiElement literal : literals) {
+                    collected.add(problem, label, At.whole(literal), HookScopeFix.all(literal, scope));
+                }
+                if (!literals.isEmpty()) {
+                    continue;
+                }
+            }
             String attribute = problem.arguments().get(GlueReader.ATTRIBUTE);
             if (attribute != null) {
                 PsiElement value = attributeValue(method, attribute);
@@ -154,7 +177,7 @@ final class GlueProblems {
                     At type = lastParameterType(method);
                     At at = type != null ? type : At.whole(name);
                     collected.add(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, at.element(), at.range(),
-                            label + ": " + outOfCover.reason(), false, outOfCover.fix());
+                            label + ": " + outOfCover.reason(), false, fixes(outOfCover));
                     continue;
                 }
                 for (Written written : stepPatterns(method)) {
@@ -167,7 +190,7 @@ final class GlueProblems {
                     for (int i = text.indexOf(placeholder); i >= 0; i = text.indexOf(placeholder, i + 1)) {
                         collected.add(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, written.source(),
                                 TextRange.from(i, placeholder.length()), outOfCover.reason(), false,
-                                outOfCover.fix());
+                                fixes(outOfCover));
                     }
                 }
             }
@@ -196,6 +219,28 @@ final class GlueProblems {
             collected.add(problem, label, At.whole(name));
         }
         return collected.shown;
+    }
+
+    private static List<IntentionAction> fixes(PsiModuleGlue.OutOfCover outOfCover) {
+        return outOfCover.fix() == null ? List.of() : List.of(outOfCover.fix());
+    }
+
+    /**
+     * The scopes written on {@code method} by an {@code @Around} of its own whose scope, stripped as the rules strip
+     * it, is {@code scope}; not one a composed annotation fixes, which its annotation type writes.
+     */
+    private static List<PsiElement> scopeLiterals(UMethod method, String scope) {
+        List<PsiElement> found = new ArrayList<>();
+        for (UAnnotation annotation : method.getUAnnotations()) {
+            if (AROUND.equals(annotation.getQualifiedName())) {
+                for (Written written : strings(annotation, "scope")) {
+                    if (written.value().strip().equals(scope)) {
+                        found.add(written.source());
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     static PsiModuleGlue moduleGlue(PsiElement element) {

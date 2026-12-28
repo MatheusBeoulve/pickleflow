@@ -40,6 +40,7 @@ import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -946,6 +947,117 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         assertTrue("callable once public", myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
                 .noneMatch(info -> info.getDescription() != null
                         && info.getDescription().contains("cannot be private")));
+    }
+
+    // ---- an @Around scope no node opens ----
+
+    public void testAJavaAroundScopeNoNodeOpensIsChangedToAKnownScope() {
+        changeScope("Hooks.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Around;
+                import io.github.pickleflow.platform.api.Execution;
+                public class Hooks {
+                    @Around(scope = "scenaro")
+                    public void wrap(Execution execution) throws Throwable { execution.proceed(); }
+                }
+                """, "\"scenaro\"", "scenario");
+
+        assertTrue(myFixture.getFile().getText(),
+                myFixture.getFile().getText().contains("@Around(scope = \"scenario\")"));
+    }
+
+    public void testAKotlinAroundScopeNoNodeOpensIsChangedToAKnownScope() {
+        changeScope("Hooks.kt", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Around
+                import io.github.pickleflow.platform.api.Execution
+
+                class Hooks {
+                    @Around(scope = "Feature", order = 1)
+                    fun wrap(execution: Execution) { execution.proceed() }
+                }
+                """, "\"Feature\"", "feature");
+
+        assertTrue(myFixture.getFile().getText(),
+                myFixture.getFile().getText().contains("@Around(scope = \"feature\", order = 1)"));
+    }
+
+    public void testAGroovyAroundScopeNoNodeOpensIsChangedToAKnownScope() {
+        changeScope("Hooks.groovy", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Around
+                import io.github.pickleflow.platform.api.Execution
+
+                class Hooks {
+                    @Around(scope = 'stepp')
+                    void wrap(Execution execution) { execution.proceed() }
+                }
+                """, "'stepp'", "step");
+
+        assertTrue(myFixture.getFile().getText(),
+                myFixture.getFile().getText().contains("@Around(scope = 'step')"));
+    }
+
+    public void testNoScopeFixWhereAComposedAnnotationNamesTheScope() {
+        myFixture.addClass("""
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Around;
+                import java.lang.annotation.*;
+                @Around(scope = "suite")
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target(ElementType.METHOD)
+                public @interface AroundSuite {}
+                """);
+        myFixture.configureByText("Hooks.java", """
+                package demo;
+                import io.github.pickleflow.platform.api.Execution;
+                public class Hooks {
+                    @AroundSuite
+                    public void wrap(Execution execution) throws Throwable { execution.proceed(); }
+                }
+                """);
+
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("shown on the method, the scope being written elsewhere: " + errors, errors.stream()
+                .anyMatch(info -> "wrap".equals(info.getText()) && info.getDescription().contains("'suite'")));
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf("wrap"));
+        assertTrue(myFixture.getAvailableIntentions().stream()
+                .noneMatch(action -> action.getText().startsWith("Change the scope to")));
+    }
+
+    /**
+     * Opens a hook naming an unknown scope written as {@code literal}, checks the error is on it with a fix for each
+     * known scope, {@code scope} the closest, applies that one and checks the error is gone.
+     */
+    private void changeScope(String fileName, String hooks, String literal, String scope) {
+        myFixture.configureByText(fileName, hooks);
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("on the scope: " + errors, errors.stream().anyMatch(info ->
+                literal.equals(info.getText()) && info.getDescription().contains("no node opens the scope")));
+
+        int at = myFixture.getFile().getText().indexOf(literal);
+        PsiElement written = myFixture.getFile().findElementAt(at + 1);
+        while (written != null && !written.getText().equals(literal)) {
+            written = written.getParent();
+        }
+        assertNotNull(written);
+        assertEquals("the closest scope first", "Change the scope to '" + scope + "'",
+                HookScopeFix.all(written, literal.substring(1, literal.length() - 1)).getFirst().getText());
+
+        myFixture.getEditor().getCaretModel().moveToOffset(at + 1);
+        assertEquals(Set.of("run", "feature", "rule", "scenario", "step"), myFixture.getAvailableIntentions().stream()
+                .map(IntentionAction::getText)
+                .filter(text -> text.startsWith("Change the scope to '"))
+                .map(text -> text.substring("Change the scope to '".length(), text.length() - 1))
+                .collect(Collectors.toSet()));
+        myFixture.launchAction(myFixture.findSingleIntention("Change the scope to '" + scope + "'"));
+        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+
+        assertTrue("no unknown scope once changed", myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .noneMatch(info -> info.getDescription() != null
+                        && info.getDescription().contains("no node opens the scope")));
     }
 
     /** Applies the one fix offered for an unavailable step. */
