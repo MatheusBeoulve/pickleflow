@@ -329,7 +329,9 @@ export type QuickFixKind =
   | "REPLACE_STEP_VALUE"
   | "REPLACE_ATTRIBUTE_VALUE"
   | "ADD_EXAMPLES"
-  | "CHANGE_TO_SCENARIO";
+  | "CHANGE_TO_SCENARIO"
+  | "ADD_ROW_CELLS"
+  | "REMOVE_ROW_CELLS";
 
 export interface QuickFix {
   kind: QuickFixKind;

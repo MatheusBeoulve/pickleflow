@@ -1350,6 +1350,48 @@ class EditorSupportTest {
         }
 
         @Test
+        void fillsAShortRowWithEmptyCellsAsWideAsItsColumns() {
+            String table = """
+                    Feature: F
+                      Scenario: S
+                        Given the prices
+                          | item | price | currency |
+                          | book |
+                          | pen  | 2     | EUR      |
+                    """;
+            QuickFixes.Fix fix = singleFix(fixLanguage, table, Problem.ROW_WIDTH, QuickFixes.Kind.ADD_ROW_CELLS);
+            assertThat(fix.preferred()).isTrue();
+            assertThat(fix.title()).isEqualTo("Add 2 empty cells");
+            String updated = TextEdit.apply(table, fix.edits());
+            assertThat(updated).contains("""
+                          | item | price | currency |
+                          | book |       |          |
+                          | pen  | 2     | EUR      |
+                    """);
+            assertThat(fixLanguage.diagnostics(fixLanguage.parse(updated))).isEmpty();
+        }
+
+        @Test
+        void removesTheCellsOfALongRowNamingThoseThatHoldAValue() {
+            String blank = "Feature: F\n  Scenario: S\n    Given n\n      | a |\n      | 1 |   |\n";
+            QuickFixes.Fix emptyCell = singleFix(fixLanguage, blank, Problem.ROW_WIDTH,
+                    QuickFixes.Kind.REMOVE_ROW_CELLS);
+            assertThat(emptyCell.title()).isEqualTo("Remove 1 empty cell");
+            assertThat(emptyCell.preferred()).as("no value is lost").isTrue();
+            assertThat(TextEdit.apply(blank, emptyCell.edits()))
+                    .isEqualTo("Feature: F\n  Scenario: S\n    Given n\n      | a |\n      | 1 |\n");
+
+            String valued = "Feature: F\n  Scenario: S\n    Given n\n      | a |\n      | 1 | 2 | x\\|y |\n";
+            QuickFixes.Fix withValues = singleFix(fixLanguage, valued, Problem.ROW_WIDTH,
+                    QuickFixes.Kind.REMOVE_ROW_CELLS);
+            assertThat(withValues.title()).isEqualTo("Remove cells '2', 'x|y'");
+            assertThat(withValues.preferred()).as("values would be lost").isFalse();
+            String updated = TextEdit.apply(valued, withValues.edits());
+            assertThat(updated).isEqualTo("Feature: F\n  Scenario: S\n    Given n\n      | a |\n      | 1 |\n");
+            assertThat(fixLanguage.diagnostics(fixLanguage.parse(updated))).isEmpty();
+        }
+
+        @Test
         void isolatesForDiagnosticCachesPerTreeAndIgnoresOutOfBoundsDiagnostics() {
             String text = "@Timeout(3)\nFeature: F\n  Scenario Outline: S\n    Given <x>\n    Examples:\n      | y |\n";
             SyntaxTree tree = LANGUAGE.parse(text);

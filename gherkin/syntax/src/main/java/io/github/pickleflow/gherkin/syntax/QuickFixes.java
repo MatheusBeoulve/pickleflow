@@ -20,7 +20,8 @@ import java.util.Set;
  * {@code # extended: true} header, separating adjacent tags, removing repeated or misplaced tags, inserting missing
  * required tag attributes, adding required tags, renaming or removing unknown tags and attributes, adding missing
  * Scenario Outline {@code Examples} columns, adding the {@code Examples} an outline lacks or making it a plain
- * scenario, and replacing a step value its parameter type rejects with a sample.
+ * scenario, fitting a table row to its table's width, and replacing a step value its parameter type rejects with a
+ * sample.
  *
  * <p>Each fix carries a stable {@link Kind}, named {@code arguments} and surgical {@link TextEdit}s matching the host
  * file's line separator, with {@link Fix#title()} wording it in English (so an editor or language server can act on,
@@ -62,7 +63,13 @@ public final class QuickFixes {
         ADD_EXAMPLES,
         /** Rewrites an outline naming no {@code <column>} and having no {@code Examples} as a plain scenario, with the
          * feature's language's keyword. Arguments: {@code keyword}. */
-        CHANGE_TO_SCENARIO;
+        CHANGE_TO_SCENARIO,
+        /** Adds the cells a table row lacks, empty and as wide as their columns' first cell. Arguments: {@code count}.
+         */
+        ADD_ROW_CELLS,
+        /** Removes the cells of a table row past its table's width. Arguments: {@code count}, and {@code values}, the
+         * cells' values quoted and joined with {@code ", "}, empty when every one is blank. */
+        REMOVE_ROW_CELLS;
 
         /**
          * Returns an English title for this fix kind and arguments.
@@ -90,6 +97,10 @@ public final class QuickFixes {
                         "Replace " + a.get("attribute") + " '" + a.get("from") + "' with " + a.get("to");
                 case ADD_EXAMPLES -> "Add Examples with " + a.get("columns");
                 case CHANGE_TO_SCENARIO -> "Change to '" + a.get("keyword") + "'";
+                case ADD_ROW_CELLS -> "Add " + cells(a.get("count"), "empty cell");
+                case REMOVE_ROW_CELLS -> a.getOrDefault("values", "").isEmpty()
+                        ? "Remove " + cells(a.get("count"), "empty cell")
+                        : "Remove " + ("1".equals(a.get("count")) ? "cell " : "cells ") + a.get("values");
             };
         }
     }
@@ -192,8 +203,71 @@ public final class QuickFixes {
             case STEP_ARGUMENT_INVALID -> replaceStepValue(tree, diagnostic);
             case META_TAG_ATTRIBUTE_INVALID -> replaceAttributeValue(tree, diagnostic);
             case OUTLINE_WITHOUT_EXAMPLES -> completeOutline(tree, diagnostic);
+            case ROW_WIDTH -> fitRow(tree, diagnostic);
             default -> List.of();
         };
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // ADD_ROW_CELLS, REMOVE_ROW_CELLS
+    // ------------------------------------------------------------------------------------------------
+
+    /**
+     * Fits a row to its table's width, the cell count of its first row: a short row gets empty cells as wide as their
+     * columns' first cell, after its last; a long one loses the cells past the width, preferred only when every one
+     * is blank, as no value is lost then.
+     */
+    private static List<Fix> fitRow(SyntaxTree tree, Diagnostic diagnostic) {
+        SyntaxNode table = TableEdits.tableAt(tree, diagnostic.offset()).orElse(null);
+        if (table == null) {
+            return List.of();
+        }
+        List<SyntaxNode> rows = table.nodes(NodeKind.ROW);
+        SyntaxNode row = rows.stream().filter(r -> r.offset() == diagnostic.offset()).findFirst().orElse(null);
+        if (row == null || row.equals(rows.getFirst())) {
+            return List.of();
+        }
+        List<SyntaxToken> pipes = pipes(row);
+        List<SyntaxToken> headerPipes = pipes(rows.getFirst());
+        int width = headerPipes.size() - 1;
+        int cells = pipes.size() - 1;
+        if (cells < 1 || width < 1 || cells == width) {
+            return List.of();
+        }
+        if (cells < width) {
+            StringBuilder added = new StringBuilder();
+            for (int column = cells; column < width; column++) {
+                // as wide as the column's first cell, its padding included
+                int gap = headerPipes.get(column + 1).offset() - headerPipes.get(column).end();
+                added.append(" ".repeat(Math.max(gap, 2))).append('|');
+            }
+            int count = width - cells;
+            return List.of(new Fix(Kind.ADD_ROW_CELLS, Diagnostic.argumentMap("count", String.valueOf(count)),
+                    diagnostic, List.of(TextEdit.insert(pipes.getLast().end(), added.toString())), true));
+        }
+        List<String> values = TableCells.of(tree, row).subList(width, cells);
+        boolean blank = values.stream().allMatch(String::isBlank);
+        Map<String, String> arguments = new LinkedHashMap<>();
+        arguments.put("count", String.valueOf(cells - width));
+        arguments.put("values", blank ? "" : String.join(", ", values.stream().map(v -> "'" + v + "'").toList()));
+        return List.of(new Fix(Kind.REMOVE_ROW_CELLS, arguments, diagnostic,
+                List.of(TextEdit.replace(pipes.get(width).end(), pipes.getLast().end(), "")), blank));
+    }
+
+    /** The pipes of a row, in order. */
+    private static List<SyntaxToken> pipes(SyntaxNode row) {
+        List<SyntaxToken> pipes = new ArrayList<>();
+        for (SyntaxElement child : row.rawChildren()) {
+            if (child instanceof SyntaxToken token && token.kind() == TokenKind.PIPE) {
+                pipes.add(token);
+            }
+        }
+        return pipes;
+    }
+
+    /** Such as {@code 1 empty cell} or {@code 2 empty cells}. */
+    private static String cells(@Nullable String count, String noun) {
+        return count + " " + noun + ("1".equals(count) ? "" : "s");
     }
 
     // ------------------------------------------------------------------------------------------------

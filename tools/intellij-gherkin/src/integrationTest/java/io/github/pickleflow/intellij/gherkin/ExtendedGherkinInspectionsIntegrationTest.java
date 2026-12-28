@@ -119,6 +119,24 @@ public class ExtendedGherkinInspectionsIntegrationTest extends BasePlatformTestC
                 """, file.getText());
     }
 
+    public void testARowShorterThanItsTableIsFilledWithEmptyCells() {
+        PsiFile file = myFixture.configureByText("prices.feature", """
+                Feature: Prices
+                  Scenario: List
+                    Given the prices
+                      | item | price |
+                      | book |
+                """);
+
+        myFixture.launchAction(myFixture.getAllQuickFixes().stream()
+                .filter(fix -> fix.getText().equals("Add 1 empty cell"))
+                .findFirst()
+                .orElseThrow());
+
+        assertTrue(file.getText(), file.getText().contains("      | book |       |\n"));
+        assertTrue(myFixture.doHighlighting(HighlightSeverity.ERROR).isEmpty());
+    }
+
     public void testAProblemTakesTheSeverityTheInspectionProfileGivesIt() {
         PsiFile file = myFixture.configureByText("nameless.feature", FEATURE);
 
