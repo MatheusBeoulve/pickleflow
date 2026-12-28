@@ -64,6 +64,8 @@ public final class ExtendedGherkinQuickFix extends LocalQuickFixAndIntentionActi
             case ADD_REQUIRED_TAG -> ExtendedGherkinBundle.message("fix.family.add.required.tag");
             case REPLACE_STEP_VALUE -> ExtendedGherkinBundle.message("fix.family.replace.step.value");
             case REPLACE_ATTRIBUTE_VALUE -> ExtendedGherkinBundle.message("fix.family.replace.attribute.value");
+            case ADD_EXAMPLES -> ExtendedGherkinBundle.message("fix.family.add.examples");
+            case CHANGE_TO_SCENARIO -> ExtendedGherkinBundle.message("fix.family.change.to.scenario");
         };
     }
 

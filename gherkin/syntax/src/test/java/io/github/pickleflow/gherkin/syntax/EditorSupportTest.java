@@ -1274,6 +1274,82 @@ class EditorSupportTest {
         }
 
         @Test
+        void addsExamplesWithAColumnForEachParameterOfAnOutlineWithoutThem() {
+            String outline = """
+                    Feature: F
+                      Scenario Outline: Pay <kind>
+                        Given a <kind> card
+                        When paying <amount> in <currency>
+                          \"\"\"
+                          receipt for <amount>
+                          \"\"\"
+                        Then it is <kind>
+
+                      Scenario: Next
+                        Given a card
+                    """;
+            QuickFixes.Fix fix = singleFix(fixLanguage, outline,
+                    Problem.OUTLINE_WITHOUT_EXAMPLES, QuickFixes.Kind.ADD_EXAMPLES);
+            assertThat(fix.preferred()).isTrue();
+            assertThat(fix.title()).isEqualTo("Add Examples with kind, amount, currency");
+            String updated = TextEdit.apply(outline, fix.edits());
+            assertThat(updated).contains("""
+                        Then it is <kind>
+
+                        Examples:
+                          | kind | amount | currency |
+                          |      |        |          |
+
+                      Scenario: Next
+                    """);
+            assertThat(fixLanguage.diagnostics(fixLanguage.parse(updated))).isEmpty();
+        }
+
+        @Test
+        void addsExamplesInTheFeaturesLanguageUnderARule() {
+            String outline = """
+                    # language: es
+                    Característica: F
+                      Regla: R
+                        Esquema del escenario: S
+                          Dado <a|b> y <c>
+                    """.replace("\n", "\r\n");
+            String updated = TextEdit.apply(outline, singleFix(LANGUAGE, outline,
+                    Problem.OUTLINE_WITHOUT_EXAMPLES, QuickFixes.Kind.ADD_EXAMPLES).edits());
+            assertThat(updated).isEqualTo("""
+                    # language: es
+                    Característica: F
+                      Regla: R
+                        Esquema del escenario: S
+                          Dado <a|b> y <c>
+
+                          Ejemplos:
+                            | a\\|b | c |
+                            |      |   |
+                    """.replace("\n", "\r\n"));
+            assertThat(LANGUAGE.diagnostics(LANGUAGE.parse(updated))).isEmpty();
+        }
+
+        @Test
+        void makesAnOutlineNamingNoParameterAPlainScenario() {
+            String outline = "Feature: F\n  Scenario Outline: Pay\n    Given a card\n";
+            QuickFixes.Fix fix = singleFix(fixLanguage, outline,
+                    Problem.OUTLINE_WITHOUT_EXAMPLES, QuickFixes.Kind.CHANGE_TO_SCENARIO);
+            assertThat(fix.title()).isEqualTo("Change to 'Scenario'");
+            assertThat(fixLanguage.quickFixes(fixLanguage.parse(outline))).extracting(QuickFixes.Fix::kind)
+                    .as("no table to add, with no column for it")
+                    .containsExactly(QuickFixes.Kind.CHANGE_TO_SCENARIO);
+            String updated = TextEdit.apply(outline, fix.edits());
+            assertThat(updated).isEqualTo("Feature: F\n  Scenario: Pay\n    Given a card\n");
+            assertThat(fixLanguage.diagnostics(fixLanguage.parse(updated))).isEmpty();
+
+            String spanish = "# language: es\nCaracterística: F\n  Esquema del escenario: Pagar\n    Dado una tarjeta\n";
+            assertThat(TextEdit.apply(spanish, singleFix(LANGUAGE, spanish,
+                    Problem.OUTLINE_WITHOUT_EXAMPLES, QuickFixes.Kind.CHANGE_TO_SCENARIO).edits()))
+                    .isEqualTo("# language: es\nCaracterística: F\n  Escenario: Pagar\n    Dado una tarjeta\n");
+        }
+
+        @Test
         void isolatesForDiagnosticCachesPerTreeAndIgnoresOutOfBoundsDiagnostics() {
             String text = "@Timeout(3)\nFeature: F\n  Scenario Outline: S\n    Given <x>\n    Examples:\n      | y |\n";
             SyntaxTree tree = LANGUAGE.parse(text);

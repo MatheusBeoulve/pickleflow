@@ -421,11 +421,11 @@ public final class ScenarioRefactorings {
     }
 
     /** A value as an Examples cell: its pipes and backslashes escaped. */
-    private static String cell(String value) {
+    static String cell(String value) {
         return value.replace("\\", "\\\\").replace("|", "\\|");
     }
 
-    private static void appendTable(StringBuilder out, List<List<String>> rows, String margin, String eol) {
+    static void appendTable(StringBuilder out, List<List<String>> rows, String margin, String eol) {
         int[] widths = new int[rows.get(0).size()];
         for (List<String> row : rows) {
             for (int i = 0; i < row.size(); i++) {
@@ -534,7 +534,7 @@ public final class ScenarioRefactorings {
         return null;
     }
 
-    private static GherkinDialect dialect(SyntaxTree tree, SyntaxNode container) {
+    static GherkinDialect dialect(SyntaxTree tree, SyntaxNode container) {
         SyntaxNode feature = container.kind() == NodeKind.FEATURE
                 ? container
                 : innermost(tree, container.offset(), Set.of(NodeKind.FEATURE));
@@ -555,11 +555,11 @@ public final class ScenarioRefactorings {
         return out.toString();
     }
 
-    private static String eol(String text) {
+    static String eol(String text) {
         return GherkinFormatter.Options.preservingLineSeparator(text).lineSeparator();
     }
 
-    private static String margin(String text, int offset) {
+    static String margin(String text, int offset) {
         int start = offset;
         while (start > 0 && text.charAt(start - 1) != '\n' && text.charAt(start - 1) != '\r') {
             start--;
@@ -581,7 +581,7 @@ public final class ScenarioRefactorings {
         return line < tree.lineCount() ? tree.lineStart(line + 1) : tree.text().length();
     }
 
-    private static int trimmedEnd(String text, SyntaxNode node) {
+    static int trimmedEnd(String text, SyntaxNode node) {
         int end = node.end();
         while (end > node.offset() && Character.isWhitespace(text.charAt(end - 1))) {
             end--;

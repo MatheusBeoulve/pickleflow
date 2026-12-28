@@ -73,6 +73,52 @@ public class ExtendedGherkinInspectionsIntegrationTest extends BasePlatformTestC
         }
     }
 
+    public void testAnOutlineWithoutExamplesGetsATableForTheColumnsItNames() {
+        PsiFile file = myFixture.configureByText("pay.feature", """
+                Feature: Pay
+                  Scenario Outline: Pay <kind>
+                    Given a <kind> card
+                    When paying <amount>
+                """);
+
+        myFixture.launchAction(myFixture.getAllQuickFixes().stream()
+                .filter(fix -> fix.getText().equals("Add Examples with kind, amount"))
+                .findFirst()
+                .orElseThrow());
+
+        assertEquals("""
+                Feature: Pay
+                  Scenario Outline: Pay <kind>
+                    Given a <kind> card
+                    When paying <amount>
+
+                    Examples:
+                      | kind | amount |
+                      |      |        |
+                """, file.getText());
+        assertTrue(myFixture.doHighlighting().stream().noneMatch(info -> info.getDescription() != null
+                && info.getDescription().contains("has no Examples")));
+    }
+
+    public void testAnOutlineNamingNoColumnBecomesAScenario() {
+        PsiFile file = myFixture.configureByText("pay.feature", """
+                Feature: Pay
+                  Scenario Outline: Pay
+                    Given a card
+                """);
+
+        myFixture.launchAction(myFixture.getAllQuickFixes().stream()
+                .filter(fix -> fix.getText().equals("Change to 'Scenario'"))
+                .findFirst()
+                .orElseThrow());
+
+        assertEquals("""
+                Feature: Pay
+                  Scenario: Pay
+                    Given a card
+                """, file.getText());
+    }
+
     public void testAProblemTakesTheSeverityTheInspectionProfileGivesIt() {
         PsiFile file = myFixture.configureByText("nameless.feature", FEATURE);
 

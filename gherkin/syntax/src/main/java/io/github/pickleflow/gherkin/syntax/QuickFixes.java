@@ -1,5 +1,6 @@
 package io.github.pickleflow.gherkin.syntax;
 
+import io.github.pickleflow.gherkin.model.dialect.GherkinDialect;
 import io.github.pickleflow.gherkin.model.tag.MetaTarget;
 import io.github.pickleflow.gherkin.model.tag.TagType;
 import org.jspecify.annotations.Nullable;
@@ -18,7 +19,8 @@ import java.util.Set;
  * Portable, data-driven quick fixes for {@linkplain Diagnostic diagnostics} in Extended Gherkin: adding the
  * {@code # extended: true} header, separating adjacent tags, removing repeated or misplaced tags, inserting missing
  * required tag attributes, adding required tags, renaming or removing unknown tags and attributes, adding missing
- * Scenario Outline {@code Examples} columns, and replacing a step value its parameter type rejects with a sample.
+ * Scenario Outline {@code Examples} columns, adding the {@code Examples} an outline lacks or making it a plain
+ * scenario, and replacing a step value its parameter type rejects with a sample.
  *
  * <p>Each fix carries a stable {@link Kind}, named {@code arguments} and surgical {@link TextEdit}s matching the host
  * file's line separator, with {@link Fix#title()} wording it in English (so an editor or language server can act on,
@@ -54,7 +56,13 @@ public final class QuickFixes {
         REPLACE_STEP_VALUE,
         /** Replaces a tag attribute's value its enum does not have with one of its constants, kept quoted when it
          * was. Arguments: {@code tag}, {@code attribute}, {@code from}, {@code to}. */
-        REPLACE_ATTRIBUTE_VALUE;
+        REPLACE_ATTRIBUTE_VALUE,
+        /** Adds an {@code Examples} table to an outline that has none, a column for each {@code <column>} it names
+         * and one row to fill in. Arguments: {@code columns}, its columns joined with {@code ", "}. */
+        ADD_EXAMPLES,
+        /** Rewrites an outline naming no {@code <column>} and having no {@code Examples} as a plain scenario, with the
+         * feature's language's keyword. Arguments: {@code keyword}. */
+        CHANGE_TO_SCENARIO;
 
         /**
          * Returns an English title for this fix kind and arguments.
@@ -80,6 +88,8 @@ public final class QuickFixes {
                         "Replace '" + a.get("value") + "' with a sample " + a.get("parameterType") + ": " + a.get("sample");
                 case REPLACE_ATTRIBUTE_VALUE ->
                         "Replace " + a.get("attribute") + " '" + a.get("from") + "' with " + a.get("to");
+                case ADD_EXAMPLES -> "Add Examples with " + a.get("columns");
+                case CHANGE_TO_SCENARIO -> "Change to '" + a.get("keyword") + "'";
             };
         }
     }
@@ -181,8 +191,54 @@ public final class QuickFixes {
             case META_TAG_MISSING -> addRequiredTag(language, tree, diagnostic);
             case STEP_ARGUMENT_INVALID -> replaceStepValue(tree, diagnostic);
             case META_TAG_ATTRIBUTE_INVALID -> replaceAttributeValue(tree, diagnostic);
+            case OUTLINE_WITHOUT_EXAMPLES -> completeOutline(tree, diagnostic);
             default -> List.of();
         };
+    }
+
+    // ------------------------------------------------------------------------------------------------
+    // ADD_EXAMPLES, CHANGE_TO_SCENARIO
+    // ------------------------------------------------------------------------------------------------
+
+    /**
+     * An outline without {@code Examples} either gets a table, a column for each {@code <column>} it names, in the
+     * order it names them, and a row to fill in; or, naming none, which a table could not have a column for, becomes
+     * a plain scenario.
+     */
+    private static List<Fix> completeOutline(SyntaxTree tree, Diagnostic diagnostic) {
+        SyntaxNode outline = ScenarioOutlines.at(tree, diagnostic.offset()).orElse(null);
+        SyntaxToken keyword = outline != null ? outline.token(TokenKind.SCENARIO_OUTLINE_KEYWORD) : null;
+        if (outline == null || keyword == null || outline.node(NodeKind.EXAMPLES) != null) {
+            return List.of();
+        }
+        Set<String> names = new LinkedHashSet<>();
+        // each as the parameter writes it, a pipe escaped in its cell, as ADD_OUTLINE_COLUMN adds it
+        for (OutlineParameter parameter : ScenarioOutlines.parameters(tree, outline)) {
+            if (!parameter.name().isBlank()) {
+                names.add(parameter.name());
+            }
+        }
+        GherkinDialect dialect = ScenarioRefactorings.dialect(tree, outline);
+        if (names.isEmpty()) {
+            String scenario = dialect.defaultScenarioKeyword();
+            return List.of(new Fix(Kind.CHANGE_TO_SCENARIO, Diagnostic.argumentMap("keyword", scenario), diagnostic,
+                    List.of(TextEdit.replace(keyword.offset(), keyword.end(), scenario)), true));
+        }
+        List<String> columns = new ArrayList<>(names.size());
+        List<String> blanks = new ArrayList<>(names.size());
+        for (String name : names) {
+            columns.add(ScenarioRefactorings.cell(name));
+            blanks.add("");
+        }
+        String text = tree.text();
+        String eol = ScenarioRefactorings.eol(text);
+        String margin = ScenarioRefactorings.margin(text, keyword.offset()) + "  ";
+        StringBuilder examples = new StringBuilder(eol).append(eol).append(margin)
+                .append(dialect.defaultExamplesKeyword()).append(':');
+        ScenarioRefactorings.appendTable(examples, List.of(columns, blanks), margin + "  ", eol);
+        return List.of(new Fix(Kind.ADD_EXAMPLES, Diagnostic.argumentMap("columns", String.join(", ", names)),
+                diagnostic, List.of(TextEdit.insert(ScenarioRefactorings.trimmedEnd(text, outline),
+                        examples.toString())), true));
     }
 
     // ------------------------------------------------------------------------------------------------
