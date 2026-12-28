@@ -6,6 +6,7 @@ import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.codeInsight.lookup.LookupElement;
 import com.intellij.lang.annotation.HighlightSeverity;
 import com.intellij.openapi.application.PathManager;
+import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.DefaultLanguageHighlighterColors;
 import com.intellij.openapi.module.Module;
 import com.intellij.openapi.roots.ContentEntry;
@@ -1058,6 +1059,32 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         assertTrue("no unknown scope once changed", myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
                 .noneMatch(info -> info.getDescription() != null
                         && info.getDescription().contains("no node opens the scope")));
+    }
+
+    public void testKotlinGlueIsReadAfreshOnceAnEditRemakesItsJavaView() {
+        myFixture.configureByText("CartSteps.kt", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Given
+                import io.github.pickleflow.glue.annotation.api.Where
+
+                class CartSteps {
+                    @Given("an empty cart") @Where("@db")
+                    fun anEmptyCart() {}
+                }
+                """);
+        myFixture.doHighlighting();
+
+        // the function's Java view is made anew; what was cached of the former is read again of the new one
+        WriteCommandAction.runWriteCommandAction(getProject(), () -> {
+            var document = myFixture.getEditor().getDocument();
+            int at = document.getText().indexOf(" @Where(\"@db\")");
+            document.deleteString(at, at + " @Where(\"@db\")".length());
+            PsiDocumentManager.getInstance(getProject()).commitDocument(document);
+        });
+
+        myFixture.doHighlighting();
+        assertTrue(myFixture.getFile().getText().contains("@Given(\"an empty cart\")\n"));
     }
 
     /** Applies the one fix offered for an unavailable step. */

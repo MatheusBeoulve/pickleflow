@@ -9,6 +9,10 @@ import com.intellij.psi.util.CachedValueProvider;
 import com.intellij.psi.util.CachedValuesManager;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.PropertyKey;
+import org.jetbrains.uast.UClass;
+import org.jetbrains.uast.UElement;
+import org.jetbrains.uast.UMethod;
+import org.jetbrains.uast.UastContextKt;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -61,16 +65,36 @@ enum GlueKind {
         if (!candidate) {
             return null;
         }
-        // kept on the declaration as written, as the Java view of a Kotlin function may be made anew each time
-        return CachedValuesManager.getManager(declaration.getProject()).getCachedValue(written(declaration), KEY,
-                () -> CachedValueProvider.Result.create(read(declaration),
-                        JavaGlueModificationTracker.getInstance(declaration.getProject())), false);
+        // kept on the declaration as written, as the Java view of a Kotlin function may be made anew each time; the
+        // value is read from the Java view current when it is, never from the one asked first, which an edit retires
+        PsiElement written = written(declaration);
+        JavaGlueModificationTracker tracker = JavaGlueModificationTracker.getInstance(declaration.getProject());
+        return CachedValuesManager.getManager(declaration.getProject()).getCachedValue(written, KEY, () -> {
+            PsiElement view = javaView(written);
+            return CachedValueProvider.Result.create(view == null ? null : read(view), tracker);
+        }, false);
     }
 
     /** @return the declaration as written in the sources, which outlives a Java view made of it */
     static PsiElement written(PsiElement declaration) {
         PsiElement source = declaration.getNavigationElement();
         return source != null ? source : declaration;
+    }
+
+    /**
+     * @param written a declaration as written in the sources
+     * @return its Java view as it is now: itself for Java and Groovy, else the method or class UAST makes of it, or
+     *         {@code null} when it is neither
+     */
+    static @Nullable PsiElement javaView(PsiElement written) {
+        if (written instanceof PsiMethod || written instanceof PsiClass) {
+            return written;
+        }
+        UElement element = UastContextKt.toUElement(written);
+        if (element instanceof UMethod method) {
+            return method.getJavaPsi();
+        }
+        return element instanceof UClass type ? type.getJavaPsi() : null;
     }
 
     private static @Nullable GlueKind read(PsiElement declaration) {

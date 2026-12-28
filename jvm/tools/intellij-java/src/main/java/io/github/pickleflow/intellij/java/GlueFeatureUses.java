@@ -86,8 +86,13 @@ final class GlueFeatureUses {
             return null;
         }
         GherkinFeatureUsages usages = project.getService(GherkinFeatureUsages.class);
-        return CachedValuesManager.getManager(project).getCachedValue(GlueKind.written(declaration), KEY,
-                () -> CachedValueProvider.Result.create(compute(declaration), usages.modificationTracker()), false);
+        // computed from the Java view current when it is, as GlueKind is
+        PsiElement written = GlueKind.written(declaration);
+        return CachedValuesManager.getManager(project).getCachedValue(written, KEY, () -> {
+            PsiElement view = GlueKind.javaView(written);
+            return CachedValueProvider.Result.create(view == null ? null : compute(view),
+                    usages.modificationTracker());
+        }, false);
     }
 
     /**
