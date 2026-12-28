@@ -83,7 +83,15 @@ final class GlueProblems {
         void add(GlueProblem<PsiClass, PsiMethod> problem, String label, At at) {
             add(problem.problem(), at.element(), at.range(),
                     label.isEmpty() ? problem.message() : label + ": " + problem.message(),
-                    problem.problem().severity() == DiagnosticReport.Severity.WARNING, null);
+                    problem.problem().severity() == DiagnosticReport.Severity.WARNING, fix(problem));
+        }
+
+        /** The edit fixing what the rules found, where there is one. */
+        private static @Nullable IntentionAction fix(GlueProblem<PsiClass, PsiMethod> problem) {
+            if (problem.problem() == JvmProblem.GLUE_METHOD_NOT_CALLABLE && problem.method() != null) {
+                return GlueMakePublicFix.of(problem.method());
+            }
+            return null;
         }
     }
 

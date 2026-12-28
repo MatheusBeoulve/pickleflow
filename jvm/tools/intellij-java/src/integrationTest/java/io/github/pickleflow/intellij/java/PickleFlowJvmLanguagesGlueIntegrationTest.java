@@ -834,6 +834,120 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                 .toList();
     }
 
+    // ---- making glue the run cannot call public ----
+
+    public void testAPrivateJavaGlueMethodIsMadePublic() {
+        makePublic("CartSteps.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Given;
+                public class CartSteps {
+                    @Given("an empty cart")
+                    private void hidden() {}
+                }
+                """, "hidden", "Make hidden public");
+
+        assertTrue(myFixture.getFile().getText(), myFixture.getFile().getText().contains("public void hidden() {}"));
+    }
+
+    public void testAPrivateKotlinGlueFunctionIsMadePublic() {
+        makePublic("CartSteps.kt", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class CartSteps {
+                    @Given("a private cart")
+                    private fun hidden() {}
+                }
+                """, "hidden", "Make hidden public");
+
+        String text = myFixture.getFile().getText();
+        assertTrue("Kotlin is public by default, and private in the pattern stays: " + text,
+                text.contains("@Given(\"a private cart\")\n    fun hidden() {}"));
+    }
+
+    public void testAPrivateGroovyGlueMethodIsMadePublic() {
+        makePublic("CartSteps.groovy", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class CartSteps {
+                    @Given('an empty cart')
+                    private void hidden() {}
+                }
+                """, "hidden", "Make hidden public");
+
+        assertTrue(myFixture.getFile().getText(),
+                myFixture.getFile().getText().contains("@Given('an empty cart')\n    void hidden() {}"));
+    }
+
+    public void testThePrivateClassKeepingKotlinGluePrivateIsMadePublic() {
+        makePublic("CartSteps.kt", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class CartSteps {
+                    private class Inner {
+                        @Given("an empty cart")
+                        fun hidden() {}
+                    }
+                }
+                """, "hidden", "Make Inner public");
+
+        assertTrue(myFixture.getFile().getText(), myFixture.getFile().getText().contains("    class Inner {"));
+    }
+
+    public void testThePrivateClassKeepingJavaGluePrivateIsMadePublic() {
+        makePublic("CartSteps.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Given;
+                public class CartSteps {
+                    private static class Inner {
+                        @Given("an empty cart")
+                        public void hidden() {}
+                    }
+                }
+                """, "hidden", "Make Inner public");
+
+        assertTrue(myFixture.getFile().getText(),
+                myFixture.getFile().getText().contains("public static class Inner {"));
+    }
+
+    public void testNoPublicFixWhereBeingPrivateIsNotWhatKeepsGlueUncallable() {
+        myFixture.configureByText("CartSteps.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Given;
+                public abstract class CartSteps {
+                    @Given("an empty cart")
+                    public void hidden() {}
+                }
+                """);
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue(errors.toString(), errors.stream().anyMatch(info -> "hidden".equals(info.getText())));
+
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf("hidden"));
+        assertTrue(myFixture.getAvailableIntentions().stream()
+                .noneMatch(action -> action.getText().startsWith("Make ") && action.getText().endsWith(" public")));
+    }
+
+    /** Opens glue the run cannot call, applies {@code fix} at {@code method}, and checks the error is gone. */
+    private void makePublic(String fileName, String glue, String method, String fix) {
+        myFixture.configureByText(fileName, glue);
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("the glue cannot be called: " + errors, errors.stream().anyMatch(info ->
+                method.equals(info.getText()) && info.getDescription().contains("cannot be private")));
+
+        myFixture.getEditor().getCaretModel().moveToOffset(myFixture.getFile().getText().indexOf(method + "("));
+        myFixture.launchAction(myFixture.findSingleIntention(fix));
+        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+
+        assertTrue("callable once public", myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .noneMatch(info -> info.getDescription() != null
+                        && info.getDescription().contains("cannot be private")));
+    }
+
     /** Applies the one fix offered for an unavailable step. */
     private void applyFix(PsiFile feature, String pattern) {
         List<IntentionAction> fixes = unavailability(feature, pattern).fixes().stream()
