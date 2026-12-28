@@ -249,6 +249,7 @@ jobs:
             subdir: examples/calculator-java-junit5
             exclude: "**/Run*Test.java,**/Run*IT.java"
             extra_deps: "junit:junit:4.13.2,org.hamcrest:hamcrest:2.2,com.fasterxml.jackson.core:jackson-databind:2.18.2,com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.18.2"
+            cucumber_version: "8.1.0"
             junit_version: "6.1.3"
           - name: cucumber-jvm-8-spring-junit6
             repo: https://github.com/cucumber/cucumber-jvm.git
@@ -265,6 +266,9 @@ jobs:
             subdir: cucumber-guice
             exclude: "**/*Test.java,**/factory/**"
             extra_deps: "io.github.pickleflow:pickleflow-compat-cucumber-guice,org.hamcrest:hamcrest:2.2,com.fasterxml.jackson.core:jackson-databind:2.18.2,com.fasterxml.jackson.datatype:jackson-datatype-jdk8:2.18.2"
+            pickleflow_properties: "pickleflow.parallelism=1"
+            cucumber_properties: "cucumber.glue=io.cucumber.guice.integration"
+            cucumber_version: "8.1.0"
             junit_version: "6.1.3"
     steps:
       - name: Checkout repository
