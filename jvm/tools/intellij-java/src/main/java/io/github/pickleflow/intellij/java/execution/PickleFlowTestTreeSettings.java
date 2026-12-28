@@ -89,7 +89,8 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
      * @return the configured test tree detail level
      */
     public TestTreeDetail testTreeDetail() {
-        return settings.testTreeDetail != null ? settings.testTreeDetail : TestTreeDetail.STEPS;
+        TestTreeDetail detail = settings.testTreeDetail;
+        return detail != null ? detail : TestTreeDetail.STEPS;
     }
 
     /**
