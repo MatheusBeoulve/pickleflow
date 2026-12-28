@@ -681,10 +681,10 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
     }
 
-    // ---- step creation, written in the glue's language ----
+    // ---- a step definition to copy, written in the language of the module's glue ----
 
-    public void testAStepIsCreatedInAnExistingKotlinGlueClassWithItsImports() {
-        PsiFile glue = myFixture.addFileToProject("pkgA/CartSteps.kt", """
+    public void testAStepDefinitionIsWrittenInKotlinWhenTheModulesGlueIs() {
+        myFixture.addFileToProject("pkgA/CartSteps.kt", """
                 package pkgA
 
                 import io.github.pickleflow.glue.annotation.api.Given
@@ -698,35 +698,25 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                 Feature: Cart
                   Scenario: Add
                     Given an empty cart
-                    When I add 3 items weighing 2.5 kg:
+                    When I add 3 items weighing 2.5 kg for $5:
                       | name  |
                       | apple |
                 """);
-        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
-        assertEquals(List.of("pkgA.CartSteps"), describeTargets(targets));
 
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton(feature, "I add"),
-                targets.getFirst());
-
-        assertNotNull(created);
-        String text = glue.getText();
-        assertTrue(text, text.contains("@When(\"I add {int} items weighing {double} kg:\")\n    fun "
-                + created.getName() + "(arg1: Int, arg2: Double, dataTable: DataTable) {"));
-        assertTrue(text, text.contains("throw UnsupportedOperationException("));
-        assertTrue(text, text.contains("import io.github.pickleflow.glue.annotation.api.When\n"));
-        assertTrue(text, text.contains("import io.github.pickleflow.gherkin.model.DataTable\n"));
-        assertEquals("the body is where the step is written", '{',
-                created.getNavigationElement().getContainingFile().getText()
-                        .charAt(JavaStepCreator.bodyOffset(created) - 1));
-        assertResolvesInto(feature, "I add", "CartSteps.kt");
+        assertEquals("""
+                @When("I add {int} items weighing {double} kg for \\${int}:")
+                fun iAddItemsWeighingKgFor(arg1: Int, arg2: Double, arg3: Int, dataTable: DataTable) {
+                    throw UnsupportedOperationException("Step not written yet")
+                }
+                """, snippet(feature, "I add"));
     }
 
-    public void testAStepIsCreatedInAnExistingGroovyGlueClassAsPending() {
+    public void testAStepDefinitionIsWrittenInGroovyWhenTheModulesGlueIs() {
         myFixture.addClass("""
                 package io.github.pickleflow.platform.api;
                 public class PendingException extends RuntimeException {}
                 """);
-        PsiFile glue = myFixture.addFileToProject("pkgA/CartSteps.groovy", """
+        myFixture.addFileToProject("pkgA/CartSteps.groovy", """
                 package pkgA
 
                 import io.github.pickleflow.glue.annotation.api.Given
@@ -743,97 +733,50 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
                     Then the customer's total is "zero"
                 """);
 
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton(feature, "the customer"),
-                JavaStepTargets.of(feature).getFirst());
-
-        assertNotNull(created);
-        String text = glue.getText();
-        assertTrue(text, text.contains("@Then('the customer\\'s total is {string}')\n    void "
-                + created.getName() + "(String arg1) {"));
-        assertTrue(text, text.contains("throw new PendingException()"));
-        assertTrue(text, text.contains("import io.github.pickleflow.platform.api.PendingException\n"));
-        assertResolvesInto(feature, "the customer", "CartSteps.groovy");
+        assertEquals("""
+                @Then('the customer\\'s total is {string}')
+                void theCustomerSTotalIs(String arg1) {
+                    throw new PendingException()
+                }
+                """, snippet(feature, "the customer"));
     }
 
-    public void testANewGlueClassIsWrittenInTheLanguageOfTheModulesGlue() {
-        myFixture.addFileToProject("shared/SharedSteps.kt", """
-                package shared
-
-                import io.github.pickleflow.glue.annotation.api.Given
-
-                class SharedSteps {
-                    @Given("a shop")
-                    fun shop() {}
-                }
-                """);
-        PsiFile feature = myFixture.addFileToProject("payments/pay.feature", """
-                Feature: Pay
-                  Scenario: Card
-                    When the customer pays 42
-                """);
-        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
-        assertEquals(List.of("shared.SharedSteps", "payments.PaySteps (new)"), describeTargets(targets));
-        assertEquals(GlueSourceText.Language.KOTLIN, ((JavaStepTarget.NewClass) targets.get(1)).language());
-
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton(feature, "pays"),
-                targets.get(1));
-
-        assertNotNull(created);
-        PsiFile glue = created.getNavigationElement().getContainingFile();
-        assertEquals("PaySteps.kt", glue.getName());
-        String text = glue.getText();
-        assertTrue(text, text.startsWith("package payments\n\nimport io.github.pickleflow.glue.annotation.api.When\n"));
-        assertTrue(text, text.contains("class PaySteps {"));
-        assertTrue(text, text.contains("@When(\"the customer pays {int}\")"));
-    }
-
-    public void testAStepIsAddedToAKotlinClassWithoutABody() {
-        myFixture.addFileToProject("shared/SharedSteps.kt", """
-                package shared
-
-                import io.github.pickleflow.glue.annotation.api.Given
-
-                class SharedSteps {
-                    @Given("a shop")
-                    fun shop() {}
-                }
-                """);
-        PsiFile glue = myFixture.addFileToProject("pkgA/CartSteps.kt", """
+    public void testAStepDefinitionIsWrittenInJavaWhenTheModulesGlueIsAsMuchJava() {
+        myFixture.addFileToProject("pkgA/CartSteps.kt", """
                 package pkgA
 
-                class CartSteps
+                import io.github.pickleflow.glue.annotation.api.Given
+
+                class CartSteps {
+                    @Given("an empty cart")
+                    fun anEmptyCart() {}
+                }
+                """);
+        myFixture.addClass("""
+                package pkgA;
+                import io.github.pickleflow.glue.annotation.api.Given;
+                public class TillSteps {
+                    @Given("an open till")
+                    public void anOpenTill() {}
+                }
                 """);
         PsiFile feature = myFixture.addFileToProject("pkgA/cart.feature", """
                 Feature: Cart
                   Scenario: Pay
-                    Given an empty cart
+                    When the customer pays
                 """);
-        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
-        assertEquals(List.of("shared.SharedSteps", "pkgA.CartSteps (new)"), describeTargets(targets));
 
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton(feature, "an empty"),
-                targets.get(1));
-
-        assertNotNull(created);
-        String text = glue.getText();
-        assertTrue(text, text.contains("class CartSteps {\n    @Given(\"an empty cart\")\n    fun anEmptyCart() {"));
-        assertResolvesInto(feature, "an empty", "CartSteps.kt");
+        assertTrue(snippet(feature, "the customer").contains("public void theCustomerPays() {"));
     }
 
-    private StepSnippets.Skeleton skeleton(PsiFile feature, String stepTextPart) {
+    private String snippet(PsiFile feature, String stepTextPart) {
         var analysis = ExtendedGherkinLanguageService.getInstance(getProject()).analyze(feature);
-        return analysis.language()
+        StepSnippets.Skeleton skeleton = analysis.language()
                 .stepSnippetAt(analysis.tree(), feature.getText().indexOf(stepTextPart))
                 .orElseThrow();
-    }
-
-    /** Such as {@code pkgA.CartSteps}, or {@code pkgA.CartSteps (new)} for a class to create. */
-    private static List<String> describeTargets(List<JavaStepTarget> targets) {
-        return targets.stream()
-                .map(target -> (target.packageName().isEmpty() ? "" : target.packageName() + ".")
-                        + target.className()
-                        + (target instanceof JavaStepTarget.NewClass ? " (new)" : ""))
-                .toList();
+        String snippet = new JavaStepSnippet().snippet(getProject(), feature, skeleton);
+        assertNotNull(snippet);
+        return snippet;
     }
 
     // ---- making glue the run cannot call public ----

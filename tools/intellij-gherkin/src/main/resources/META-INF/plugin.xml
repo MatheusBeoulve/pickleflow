@@ -14,8 +14,8 @@
                 interface="io.github.pickleflow.intellij.gherkin.api.GherkinGlueContributor"
                 dynamic="true"/>
         <extensionPoint
-                name="stepCreator"
-                interface="io.github.pickleflow.intellij.gherkin.api.GherkinStepCreator"
+                name="stepSnippet"
+                interface="io.github.pickleflow.intellij.gherkin.api.GherkinStepSnippet"
                 dynamic="true"/>
         <extensionPoint
                 name="stepKindFixer"

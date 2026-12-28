@@ -11,8 +11,8 @@
     <extensions defaultExtensionNs="io.github.pickleflow.gherkin">
         <glueContributor
                 implementation="io.github.pickleflow.intellij.java.JavaPsiGlueContributor"/>
-        <stepCreator
-                implementation="io.github.pickleflow.intellij.java.JavaStepCreator"/>
+        <stepSnippet
+                implementation="io.github.pickleflow.intellij.java.JavaStepSnippet"/>
         <stepKindFixer
                 implementation="io.github.pickleflow.intellij.java.JavaStepKindFixer"/>
     </extensions>

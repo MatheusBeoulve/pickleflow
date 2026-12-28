@@ -12,8 +12,6 @@ import com.intellij.psi.PsiReference;
 import com.intellij.psi.search.searches.ReferencesSearch;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import io.github.pickleflow.gherkin.syntax.StepSnippets;
-import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.github.pickleflow.intellij.gherkin.settings.ExtendedGherkinSettings;
 import io.github.pickleflow.intellij.gherkin.settings.TagPolicy;
 
@@ -22,7 +20,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * End-to-end integration tests for Java glue adapters: implicit usage, step creation, reverse Find Usages &amp;
+ * End-to-end integration tests for Java glue adapters: implicit usage, reverse Find Usages &amp;
  * gutter navigation, feature usage counts, unused step definitions, Java annotation string highlighting/completion,
  * and cross-file {@code @Meta} rename.
  */
@@ -111,37 +109,6 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         assertFalse(provider.isImplicitUsage(plain));
     }
 
-    public void testCreateStepDefinitionGeneratesMethodInExistingGlueClass() {
-        PsiClass glue = myFixture.addClass("""
-                package demo;
-                import io.github.pickleflow.glue.annotation.api.*;
-                public class CartSteps {
-                    @Given("an empty cart")
-                    public void anEmptyCart() {}
-                }
-                """);
-        PsiFile feature = myFixture.configureByText("cart.feature", """
-                Feature: Cart
-                  Scenario: Pay
-                    Given an empty cart
-                    When customer pays 42 for "book"
-                """);
-
-        var analysis = ExtendedGherkinLanguageService.getInstance(getProject()).analyze(feature);
-        StepSnippets.Skeleton skeleton = analysis.language()
-                .stepSnippetAt(analysis.tree(), feature.getText().indexOf("pays"))
-                .orElseThrow();
-
-        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
-        assertEquals("the glue class reaching the feature, then a new class in the feature's package: " + targets,
-                List.of("demo.CartSteps", ".CartSteps"),
-                targets.stream().map(target -> target.packageName() + "." + target.className()).toList());
-        PsiMethod created = JavaStepCreator.createStepMethod(getProject(), skeleton, targets.get(0));
-        assertNotNull(created);
-        assertTrue(glue.getText().contains("@When(\"customer pays {int} for {string}\")"));
-        assertTrue(glue.getText().contains("int arg1, String arg2"));
-    }
-
     public void testAStepUnderAnotherKeywordWarnsAndItsFixMakesTheDefinitionMatchAnyKeyword() {
         PsiClass glue = myFixture.addClass("""
                 package demo;
@@ -213,7 +180,7 @@ public class PickleFlowJavaEditorFeaturesIntegrationTest extends LightJavaCodeIn
         myFixture.getEditor().getCaretModel().moveToOffset(warnings.get(0).getStartOffset());
         assertTrue("a step nearly matching one may still be meant as a new step",
                 myFixture.getAvailableIntentions().stream()
-                        .anyMatch(intention -> intention.getText().startsWith("Create step definition 'I add")));
+                        .anyMatch(intention -> intention.getText().startsWith("Copy step definition 'I add")));
         myFixture.launchAction(myFixture.findSingleIntention("Replace 'ab-12' with a sample {sku}: AAA-1111"));
         assertTrue(myFixture.getEditor().getDocument().getText().contains("Given I add AAA-1111 to the cart"));
         assertTrue(myFixture.doHighlighting(HighlightSeverity.WARNING).isEmpty());

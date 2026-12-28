@@ -32,22 +32,14 @@ final class GlueSourceText {
 
     /** A JVM language glue is written in, as this plugin writes it. */
     enum Language {
-        JAVA("java", "java"),
-        KOTLIN("kt", "kotlin"),
-        GROOVY("groovy", "groovy");
+        JAVA,
+        KOTLIN,
+        GROOVY;
 
         private static final Set<String> KOTLIN_KEYWORDS = Set.of("as", "break", "class", "continue", "do", "else",
                 "false", "for", "fun", "if", "in", "interface", "is", "null", "object", "package", "return", "super",
                 "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while");
         private static final Set<String> GROOVY_KEYWORDS = Set.of("as", "def", "in", "trait", "var");
-
-        private final String extension;
-        private final String sourceDirectory;
-
-        Language(String extension, String sourceDirectory) {
-            this.extension = extension;
-            this.sourceDirectory = sourceDirectory;
-        }
 
         /** @return the language {@code file} is written in, or {@code null} for one this plugin does not write */
         static @Nullable Language of(@Nullable PsiFile file) {
@@ -62,16 +54,6 @@ final class GlueSourceText {
                 case "Groovy" -> GROOVY;
                 default -> null;
             };
-        }
-
-        /** @return the extension of its source files, such as {@code kt} */
-        String extension() {
-            return extension;
-        }
-
-        /** @return the name its source roots usually have, such as {@code src/test/kotlin} */
-        String sourceDirectory() {
-            return sourceDirectory;
         }
 
         /** @return whether {@code name} cannot name a method in it */

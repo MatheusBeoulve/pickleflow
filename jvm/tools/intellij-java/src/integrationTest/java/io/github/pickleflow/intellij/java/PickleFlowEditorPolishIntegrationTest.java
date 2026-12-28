@@ -5,11 +5,9 @@ import com.intellij.codeInsight.daemon.LineMarkerInfo;
 import com.intellij.codeInsight.daemon.LineMarkerProviders;
 import com.intellij.codeInsight.daemon.impl.HighlightInfo;
 import com.intellij.lang.java.JavaLanguage;
-import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiFile;
 import com.intellij.testFramework.LightProjectDescriptor;
 import com.intellij.testFramework.fixtures.LightJavaCodeInsightFixtureTestCase;
-import io.github.pickleflow.gherkin.syntax.StepSnippets;
 import io.github.pickleflow.intellij.gherkin.ExtendedGherkinLanguageService;
 import io.github.pickleflow.intellij.gherkin.api.GherkinHook;
 import io.github.pickleflow.intellij.gherkin.api.GherkinIcons;
@@ -33,60 +31,6 @@ public class PickleFlowEditorPolishIntegrationTest extends LightJavaCodeInsightF
         super.setUp();
         myFixture.enableInspections(FeatureInspections.all());
         PickleFlowApiStubs.add(myFixture);
-    }
-
-    // ---- a created step ----
-
-    public void testACreatedStepIsPendingUntilWritten() {
-        myFixture.addClass("""
-                package io.github.pickleflow.platform.api;
-                public class PendingException extends RuntimeException {}
-                """);
-        PsiClass glue = myFixture.addClass("""
-                package demo;
-                import io.github.pickleflow.glue.annotation.api.*;
-                public class CartSteps {
-                    @Given("an empty cart")
-                    public void anEmptyCart() {}
-                }
-                """);
-
-        createStep(glue, "When the shopper pays");
-
-        assertTrue("the runtime reports the step as pending, not passed: " + glue.getText(),
-                glue.getText().contains("throw new PendingException();"));
-    }
-
-    public void testACreatedStepFailsUntilWrittenWithoutTheRuntime() {
-        PsiClass glue = myFixture.addClass("""
-                package demo;
-                import io.github.pickleflow.glue.annotation.api.*;
-                public class CartSteps {
-                    @Given("an empty cart")
-                    public void anEmptyCart() {}
-                }
-                """);
-
-        createStep(glue, "When the shopper pays");
-
-        assertTrue("it fails, not passes: " + glue.getText(),
-                glue.getText().contains("throw new UnsupportedOperationException(\"Step not written yet\");"));
-    }
-
-    private void createStep(PsiClass glue, String step) {
-        PsiFile feature = myFixture.configureByText("cart.feature", """
-                Feature: Cart
-                  Scenario: Pay
-                    Given an empty cart
-                    %s
-                """.formatted(step));
-        var analysis = ExtendedGherkinLanguageService.getInstance(getProject()).analyze(feature);
-        StepSnippets.Skeleton skeleton = analysis.language()
-                .stepSnippetAt(analysis.tree(), feature.getText().indexOf(step) + 6)
-                .orElseThrow();
-        List<JavaStepTarget> targets = JavaStepTargets.of(feature);
-        assertNotNull(JavaStepCreator.createStepMethod(getProject(), skeleton, targets.get(0)));
-        assertTrue(glue.getText().contains("public void "));
     }
 
     // ---- gutter icons ----

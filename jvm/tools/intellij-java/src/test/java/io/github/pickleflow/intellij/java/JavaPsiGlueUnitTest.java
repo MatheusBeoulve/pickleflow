@@ -17,19 +17,19 @@ class JavaPsiGlueUnitTest {
 
     @Test
     void namesAStepMethodFromTheStepsWordsAsJavaDoes() {
-        assertThat(JavaStepCreator.methodName(List.of("adds", "items", "weighing", "kg"))).isEqualTo("addsItemsWeighingKg");
-        assertThat(JavaStepCreator.methodName(List.of("3", "items"))).isEqualTo("step3Items");
-        assertThat(JavaStepCreator.methodName(List.of("default"))).isEqualTo("defaultStep");
-        assertThat(JavaStepCreator.methodName(List.of())).isEqualTo("step");
+        assertThat(JavaStepSnippet.methodName(List.of("adds", "items", "weighing", "kg"))).isEqualTo("addsItemsWeighingKg");
+        assertThat(JavaStepSnippet.methodName(List.of("3", "items"))).isEqualTo("step3Items");
+        assertThat(JavaStepSnippet.methodName(List.of("default"))).isEqualTo("defaultStep");
+        assertThat(JavaStepSnippet.methodName(List.of())).isEqualTo("step");
     }
 
     @Test
     void namesAStepMethodAvoidingEachLanguagesKeywords() {
-        assertThat(JavaStepCreator.methodName(List.of("object"), GlueSourceText.Language.KOTLIN))
+        assertThat(JavaStepSnippet.methodName(List.of("object"), GlueSourceText.Language.KOTLIN))
                 .isEqualTo("objectStep");
-        assertThat(JavaStepCreator.methodName(List.of("object"), GlueSourceText.Language.JAVA)).isEqualTo("object");
-        assertThat(JavaStepCreator.methodName(List.of("def"), GlueSourceText.Language.GROOVY)).isEqualTo("defStep");
-        assertThat(JavaStepCreator.methodName(List.of("default"), GlueSourceText.Language.GROOVY))
+        assertThat(JavaStepSnippet.methodName(List.of("object"), GlueSourceText.Language.JAVA)).isEqualTo("object");
+        assertThat(JavaStepSnippet.methodName(List.of("def"), GlueSourceText.Language.GROOVY)).isEqualTo("defStep");
+        assertThat(JavaStepSnippet.methodName(List.of("default"), GlueSourceText.Language.GROOVY))
                 .isEqualTo("defaultStep");
     }
 

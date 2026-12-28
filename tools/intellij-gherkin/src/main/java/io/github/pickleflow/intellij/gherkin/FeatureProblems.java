@@ -19,7 +19,7 @@ import io.github.pickleflow.gherkin.syntax.SyntaxToken;
 import io.github.pickleflow.gherkin.syntax.SyntaxTree;
 import io.github.pickleflow.gherkin.syntax.TokenKind;
 import io.github.pickleflow.intellij.gherkin.api.GherkinGlueUnavailability;
-import io.github.pickleflow.intellij.gherkin.api.GherkinStepCreator;
+import io.github.pickleflow.intellij.gherkin.api.GherkinStepSnippet;
 import io.github.pickleflow.intellij.gherkin.api.GherkinStepKindFixer;
 import io.github.pickleflow.intellij.gherkin.api.GherkinUnavailableDocStringType;
 import org.jetbrains.annotations.Nls;
@@ -96,7 +96,7 @@ public final class FeatureProblems {
             // step nearly matching one may still be meant as a new step
             if ((unimplemented || invalidValue) && !isBroken(unavailability)) {
                 language.stepSnippetAt(tree, diagnostic.offset())
-                        .ifPresent(skeleton -> fixes.addAll(createStepFixes(file, skeleton)));
+                        .ifPresent(skeleton -> fixes.addAll(copyStepFixes(file, skeleton)));
             }
             problems.add(new FeatureProblem(diagnostic.problem(), diagnostic.offset(), diagnostic.end(),
                     message(diagnostic, unavailability),
@@ -129,7 +129,7 @@ public final class FeatureProblems {
             List<IntentionAction> fixes = new ArrayList<>(unavailability.fixes());
             if (!isBroken(unavailability)) {
                 analysis.language().stepSnippetAt(analysis.tree(), step.offset())
-                        .ifPresent(skeleton -> fixes.addAll(createStepFixes(file, skeleton)));
+                        .ifPresent(skeleton -> fixes.addAll(copyStepFixes(file, skeleton)));
             }
             problems.add(new FeatureProblem(Problem.STEP_UNIMPLEMENTED, text.offset(), text.end(),
                     message(diagnostic, unavailability),
@@ -180,11 +180,11 @@ public final class FeatureProblems {
         return fixes;
     }
 
-    private static List<IntentionAction> createStepFixes(PsiFile file, StepSnippets.Skeleton skeleton) {
+    private static List<IntentionAction> copyStepFixes(PsiFile file, StepSnippets.Skeleton skeleton) {
         List<IntentionAction> fixes = new ArrayList<>();
-        for (GherkinStepCreator creator : GherkinStepCreator.EP_NAME.getExtensionList()) {
-            if (creator.isAvailable(file.getProject(), file, skeleton)) {
-                fixes.add(new CreateStepQuickFixAction(creator, skeleton));
+        for (GherkinStepSnippet snippets : GherkinStepSnippet.EP_NAME.getExtensionList()) {
+            if (snippets.isAvailable(file.getProject(), file, skeleton)) {
+                fixes.add(new CopyStepDefinitionQuickFixAction(snippets, skeleton));
             }
         }
         return fixes;

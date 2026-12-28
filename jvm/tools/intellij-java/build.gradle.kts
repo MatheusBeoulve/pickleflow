@@ -214,7 +214,7 @@ intellijPlatform {
             <ul>
               <li>Go to Definition and Find Usages across feature files and JVM glue, including <code>@Meta</code> tag policy and implementation searches</li>
               <li>Gutter icons and Code Vision hints on step definitions, converters, <code>@Meta</code> tags/policies, hooks, and configurers showing matched steps, values, tags, and wrapped or configured scenarios</li>
-              <li>Create missing step definitions straight from <code>.feature</code> files into existing or new glue classes</li>
+              <li>Copy a missing step definition from a <code>.feature</code> file, written in the language of the module's glue, to paste where it belongs</li>
               <li>Quick fixes to broaden step keyword matching (<code>@Step</code>) and adjust <code>@Glue(visibility = ...)</code></li>
             </ul>
             <p><b>Inspections &amp; Test Execution</b></p>
