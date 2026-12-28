@@ -8,6 +8,7 @@ import com.intellij.openapi.components.State;
 import com.intellij.openapi.components.Storage;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.project.ProjectManager;
+import org.jspecify.annotations.Nullable;
 
 /**
  * How PickleFlow runs show in this user's test tree and feature-file gutter, in every project, stored in the IDE's
@@ -44,7 +45,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
         /**
          * How much detail runs emit into the IDE test tree ({@code scenarios}, {@code steps}, or {@code arounds}).
          */
-        public TestTreeDetail testTreeDetail = TestTreeDetail.STEPS;
+        public @Nullable TestTreeDetail testTreeDetail = TestTreeDetail.STEPS;
 
         /**
          * Legacy flag kept in sync for existing XML state compatibility.
@@ -52,6 +53,7 @@ public final class PickleFlowTestTreeSettings implements PersistentStateComponen
          * @deprecated use {@link #testTreeDetail}
          */
         @Deprecated
+        @SuppressWarnings("DeprecatedIsStillUsed") // kept in sync for legacy XML state compatibility
         public boolean showArounds;
 
         /** Default parallelism for runs whose run configuration leaves parallelism at {@code 0} (auto). */

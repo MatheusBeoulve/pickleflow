@@ -95,6 +95,7 @@ final class GlueMakePublicFix implements IntentionAction, PriorityAction {
     }
 
     @Override
+    @SuppressWarnings("DialogTitleCapitalization") // "public" is a Java keyword, and intention text uses sentence case
     public void invoke(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiMember member = target.getElement();
         if (member == null || !FileModificationService.getInstance().preparePsiElementForWrite(source(member))) {

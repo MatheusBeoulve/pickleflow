@@ -69,6 +69,7 @@ final class HookScopeFix implements IntentionAction {
     }
 
     @Override
+    @SuppressWarnings("DialogTitleCapitalization") // intention action text uses sentence case
     public void invoke(Project project, @Nullable Editor editor, @Nullable PsiFile file) {
         PsiElement element = literal.getElement();
         if (element == null || !FileModificationService.getInstance().preparePsiElementForWrite(element)) {

@@ -171,6 +171,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
      * The actions of the language plugins adding {@code @Glue} with no attribute to {@code owner}, such as Kotlin's,
      * which writes it as Kotlin and imports it; the attribute is then set as on any {@code @Glue}.
      */
+    @SuppressWarnings("UnstableApiUsage") // experimental Platform JVM action APIs delegate annotation insertion to Kotlin/etc.
     private static List<IntentionAction> addAnnotationActions(PsiClass owner) {
         return JvmElementActionFactories.createAddAnnotationActions(owner, AnnotationRequestsKt.annotationRequest(GLUE));
     }
