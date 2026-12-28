@@ -14,7 +14,7 @@ import com.intellij.psi.PsiClass;
 import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiFile;
-import com.intellij.psi.PsiJavaFile;
+import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.PsiMethod;
 import com.intellij.psi.PsiNameHelper;
@@ -26,19 +26,23 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
 /**
  * Where a new step definition for a feature can go, best first:
  * <ol>
- *   <li>the Java glue classes of the feature's module that already define steps and reach the feature, as the shared
- *   glue rules read them, those of the feature's own package first;</li>
+ *   <li>the glue classes of the feature's module, in Java, Kotlin or Groovy, that already define steps and reach the
+ *   feature, as the shared glue rules read them, those of the feature's own package first;</li>
  *   <li>a class named after the feature ({@code cart.feature} gives {@code CartSteps}) in the feature's package, under
- *   a Java source root of the feature's module: a test root for a feature among tests, never a resource root, nor one
- *   of generated sources.</li>
+ *   a source root of the feature's module: a test root for a feature among tests, never a resource root, nor one
+ *   of generated sources; written in the language the module's glue is written in, under a root named for it if
+ *   there is one ({@code src/test/kotlin}).</li>
  * </ol>
  * Requires a read action and smart mode.
  */
@@ -63,13 +67,14 @@ final class JavaStepTargets {
         for (PsiClass glue : glueClasses(module, featurePackage)) {
             targets.add(new JavaStepTarget.ExistingClass(glue));
         }
-        PsiDirectory root = sourceRoot(module, original.getVirtualFile(), featurePackage);
+        GlueSourceText.Language language = glueLanguage(module);
+        PsiDirectory root = sourceRoot(module, original.getVirtualFile(), featurePackage, language);
         if (root != null) {
             String className = className(original.getName());
             boolean listed = targets.stream().anyMatch(target ->
                     target.packageName().equals(featurePackage) && target.className().equals(className));
             if (!listed) {
-                targets.add(new JavaStepTarget.NewClass(root, featurePackage, className));
+                targets.add(new JavaStepTarget.NewClass(root, featurePackage, className, language));
             }
         }
         return List.copyOf(targets);
@@ -106,10 +111,9 @@ final class JavaStepTargets {
         Set<PsiClass> classes = new LinkedHashSet<>();
         for (GlueStep<PsiClass, PsiMethod> step : steps) {
             PsiClass owner = step.owner();
-            // a class a Java method can be written into, of this module, defining PickleFlow steps (not Cucumber's)
-            if (owner.isWritable() && owner.getQualifiedName() != null
-                    && owner.getContainingFile() instanceof PsiJavaFile
-                    && module.equals(ModuleUtilCore.findModuleForPsiElement(owner))
+            // a class a method can be written into, in Java, Kotlin or Groovy, of this module, defining PickleFlow
+            // steps (not Cucumber's)
+            if (isWritableGlue(owner, module)
                     && JavaGlueDeclarations.isStepDefinition(step.method())
                     && glue.reaches(step.reach(), featurePackage)) {
                 classes.add(owner);
@@ -117,10 +121,66 @@ final class JavaStepTargets {
         }
         List<PsiClass> sorted = new ArrayList<>(classes);
         sorted.sort(Comparator
-                .comparing((PsiClass owner) -> !(owner.getContainingFile() instanceof PsiClassOwner file
-                        && featurePackage.equals(file.getPackageName())))
+                .comparing((PsiClass owner) -> !featurePackage.equals(packageName(owner)))
                 .thenComparing(owner -> Objects.requireNonNull(owner.getQualifiedName())));
         return sorted;
+    }
+
+    /** Whether {@code owner} is a class of {@code module} written in a language a step method can be added in. */
+    private static boolean isWritableGlue(PsiClass owner, Module module) {
+        PsiElement source = source(owner);
+        return owner.getQualifiedName() != null && source.isWritable() && language(owner) != null
+                && module.equals(ModuleUtilCore.findModuleForPsiElement(source));
+    }
+
+    /**
+     * The language a new glue class of {@code module} is written in: the one its PickleFlow step classes are written
+     * in, the most of them, Java when they are as many or there is none.
+     */
+    private static GlueSourceText.Language glueLanguage(Module module) {
+        PsiModuleGlue glue = JavaPsiGlueContributor.moduleGlue(module.getProject(), module);
+        Map<GlueSourceText.Language, Set<PsiClass>> byLanguage = new EnumMap<>(GlueSourceText.Language.class);
+        for (GlueStep<PsiClass, PsiMethod> step : glue.glue().steps()) {
+            PsiClass owner = step.owner();
+            GlueSourceText.Language language = language(owner);
+            if (language != null && isWritableGlue(owner, module)
+                    && JavaGlueDeclarations.isStepDefinition(step.method())) {
+                byLanguage.computeIfAbsent(language, unused -> new HashSet<>()).add(owner);
+            }
+        }
+        GlueSourceText.Language chosen = GlueSourceText.Language.JAVA;
+        int most = byLanguage.getOrDefault(chosen, Set.of()).size();
+        for (Map.Entry<GlueSourceText.Language, Set<PsiClass>> entry : byLanguage.entrySet()) {
+            if (entry.getValue().size() > most) {
+                chosen = entry.getKey();
+                most = entry.getValue().size();
+            }
+        }
+        return chosen;
+    }
+
+    /** @return the language {@code type} is written in, or {@code null} for one a step cannot be added in */
+    static GlueSourceText.@Nullable Language language(PsiClass type) {
+        return GlueSourceText.Language.of(source(type).getContainingFile());
+    }
+
+    /** @return {@code type}'s package, as its qualified name says, empty for the default package */
+    static String packageName(PsiClass type) {
+        PsiClass top = type;
+        while (top.getContainingClass() != null) {
+            top = top.getContainingClass();
+        }
+        if (source(top).getContainingFile() instanceof PsiClassOwner file) {
+            return file.getPackageName();
+        }
+        String qualified = top.getQualifiedName();
+        return qualified == null ? "" : GlueSourceText.packageOf(qualified);
+    }
+
+    /** The class as written: a Kotlin class for its light class, else the class itself. */
+    private static PsiElement source(PsiClass type) {
+        PsiElement navigation = type.getNavigationElement();
+        return navigation != null ? navigation : type;
     }
 
     /**
@@ -128,11 +188,12 @@ final class JavaStepTargets {
      * else of the other; one whose package prefix the feature's package is in.
      */
     private static @Nullable PsiDirectory sourceRoot(Module module, @Nullable VirtualFile feature,
-                                                     String featurePackage) {
+                                                     String featurePackage, GlueSourceText.Language language) {
         Project project = module.getProject();
         boolean test = feature != null && ProjectFileIndex.getInstance(project).isInTestSourceContent(feature);
-        List<SourceFolder> folders = new ArrayList<>(sourceFolders(module, test));
-        folders.addAll(sourceFolders(module, !test));
+        // of each kind, a root named for the language first, such as src/test/kotlin for Kotlin
+        List<SourceFolder> folders = new ArrayList<>(languageFirst(sourceFolders(module, test), language));
+        folders.addAll(languageFirst(sourceFolders(module, !test), language));
         PsiManager psiManager = PsiManager.getInstance(project);
         for (SourceFolder folder : folders) {
             VirtualFile root = Objects.requireNonNull(folder.getFile());
@@ -146,6 +207,13 @@ final class JavaStepTargets {
             }
         }
         return null;
+    }
+
+    private static List<SourceFolder> languageFirst(List<SourceFolder> folders, GlueSourceText.Language language) {
+        List<SourceFolder> sorted = new ArrayList<>(folders);
+        sorted.sort(Comparator.comparing((SourceFolder folder) ->
+                !language.sourceDirectory().equals(Objects.requireNonNull(folder.getFile()).getName())));
+        return sorted;
     }
 
     /** The module's existing Java source roots, not of generated sources, of tests or of production. */

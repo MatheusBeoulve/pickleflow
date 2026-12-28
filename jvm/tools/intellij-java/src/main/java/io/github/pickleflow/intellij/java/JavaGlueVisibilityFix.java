@@ -181,7 +181,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
         for (IntentionAction action : addAnnotationActions(owner)) {
             if (action.isAvailable(owner.getProject(), null, file)) {
                 action.invoke(owner.getProject(), null, file);
-                commit(file);
+                GlueSourceText.commit(file);
                 return;
             }
         }
@@ -189,7 +189,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
         PsiModifierList modifiers = source.equals(owner) ? owner.getModifierList() : null;
         if (modifiers != null) {
             modifiers.addAnnotation(GLUE);
-            commit(file);
+            GlueSourceText.commit(file);
         }
     }
 
@@ -208,7 +208,7 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
         if (document == null) {
             return;
         }
-        String name = annotationName(written.getText());
+        String name = GlueSourceText.annotationName(written.getText());
         String value = name + ".Visibility." + visibility;
         UExpression current = glue.findDeclaredAttributeValue("visibility");
         PsiElement currentSource = current != null ? current.getSourcePsi() : null;
@@ -229,22 +229,6 @@ final class JavaGlueVisibilityFix implements IntentionAction, PriorityAction {
         documents.doPostponedOperationsAndUnblockDocument(document);
         document.replaceString(range.getStartOffset(), range.getEndOffset(), replacement);
         documents.commitDocument(document);
-    }
-
-    /** The name an annotation is written with: {@code Glue} of {@code @Glue(visibility = ...)}. */
-    private static String annotationName(String annotationText) {
-        String text = annotationText.startsWith("@") ? annotationText.substring(1) : annotationText;
-        int arguments = text.indexOf('(');
-        return (arguments >= 0 ? text.substring(0, arguments) : text).strip();
-    }
-
-    private static void commit(PsiFile file) {
-        PsiDocumentManager documents = PsiDocumentManager.getInstance(file.getProject());
-        Document document = documents.getDocument(file);
-        if (document != null) {
-            documents.doPostponedOperationsAndUnblockDocument(document);
-            documents.commitDocument(document);
-        }
     }
 
     /** The class as written: a Kotlin class for its light class, else the class itself. */

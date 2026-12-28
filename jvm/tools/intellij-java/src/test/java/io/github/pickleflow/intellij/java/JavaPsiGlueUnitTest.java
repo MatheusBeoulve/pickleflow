@@ -22,4 +22,30 @@ class JavaPsiGlueUnitTest {
         assertThat(JavaStepCreator.methodName(List.of("default"))).isEqualTo("defaultStep");
         assertThat(JavaStepCreator.methodName(List.of())).isEqualTo("step");
     }
+
+    @Test
+    void namesAStepMethodAvoidingEachLanguagesKeywords() {
+        assertThat(JavaStepCreator.methodName(List.of("object"), GlueSourceText.Language.KOTLIN))
+                .isEqualTo("objectStep");
+        assertThat(JavaStepCreator.methodName(List.of("object"), GlueSourceText.Language.JAVA)).isEqualTo("object");
+        assertThat(JavaStepCreator.methodName(List.of("def"), GlueSourceText.Language.GROOVY)).isEqualTo("defStep");
+        assertThat(JavaStepCreator.methodName(List.of("default"), GlueSourceText.Language.GROOVY))
+                .isEqualTo("defaultStep");
+    }
+
+    @Test
+    void writesAStepPatternAsALiteralOfEachLanguage() {
+        String pattern = "I pay $5 for \"it\"'s \\ price";
+        assertThat(GlueSourceText.Language.JAVA.literal(pattern)).isEqualTo("\"I pay $5 for \\\"it\\\"'s \\\\ price\"");
+        assertThat(GlueSourceText.Language.KOTLIN.literal(pattern))
+                .isEqualTo("\"I pay \\$5 for \\\"it\\\"'s \\\\ price\"");
+        assertThat(GlueSourceText.Language.GROOVY.literal(pattern))
+                .isEqualTo("'I pay $5 for \"it\"\\'s \\\\ price'");
+    }
+
+    @Test
+    void readsTheNameAnAnnotationIsWrittenWith() {
+        assertThat(GlueSourceText.annotationName("@Glue(visibility = Glue.Visibility.PACKAGE)")).isEqualTo("Glue");
+        assertThat(GlueSourceText.annotationName("@a.b.Given")).isEqualTo("a.b.Given");
+    }
 }
