@@ -202,6 +202,28 @@ class NeutralProducerFixtureTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void anOutlineWithoutExamplesAndARowOfAnotherWidthComeWithTheirFixes() throws IOException {
+        Map<String, Object> result = McpTools.call(index, McpTools.TOOL_VALIDATE_FEATURE, Map.of("content", """
+                Feature: Paying online
+                  Scenario: Prices
+                    Given the prices
+                      | item | price |
+                      | book |
+
+                  Scenario Outline: Pay <kind>
+                    Given a <kind> card
+                """));
+
+        assertThat((List<Map<String, Object>>) result.get("quickFixes"))
+                .extracting(fix -> fix.get("kind"), fix -> fix.get("title"), fix -> fix.get("preferred"))
+                .contains(tuple("ADD_ROW_CELLS", "Add 1 empty cell", true),
+                        tuple("ADD_EXAMPLES", "Add Examples with kind", true));
+        assertThat((List<Map<String, Object>>) result.get("quickFixes"))
+                .allSatisfy(fix -> assertThat((List<?>) fix.get("edits")).isNotEmpty());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void aProblemIsExplainedByItsCatalogWithItsFixesAndTheDefinitionsItNames() throws IOException {
         Map<String, Object> ambiguous = McpTools.call(index, McpTools.TOOL_EXPLAIN_PROBLEM,
                 Map.of("path", "features/paying online.feature", "line", 7));
