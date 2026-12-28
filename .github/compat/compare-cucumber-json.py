@@ -55,7 +55,21 @@ def shown(value) -> str:
     return text if len(text) <= 100 else text[:100] + "..."
 
 
-def compare(path: str, cucumber, pickleflow, differences: set[str]):
+def strip_generic_type_args(location: str) -> str:
+    """Erase generic type arguments from a method signature (e.g. List<String> -> List)."""
+    out = []
+    depth = 0
+    for ch in location:
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def compare(path: str, cucumber, pickleflow, differences: set[str], erase_cucumber_location: bool = False):
     if isinstance(cucumber, dict) and isinstance(pickleflow, dict):
         for key in sorted(set(cucumber.keys()) | set(pickleflow.keys())):
             at = key if not path else f"{path}.{key}"
@@ -64,23 +78,36 @@ def compare(path: str, cucumber, pickleflow, differences: set[str]):
             elif key not in cucumber:
                 differences.add(f"{at}: only PickleFlow writes it")
             else:
-                compare(at, cucumber[key], pickleflow[key], differences)
+                compare(at, cucumber[key], pickleflow[key], differences, erase_cucumber_location)
     elif isinstance(cucumber, list) and isinstance(pickleflow, list):
         if len(cucumber) != len(pickleflow):
             differences.add(f"{path}[]: Cucumber writes {len(cucumber)}, PickleFlow {len(pickleflow)}")
         for one, other in zip(cucumber, pickleflow):
-            compare(f"{path}[]", one, other, differences)
+            compare(f"{path}[]", one, other, differences, erase_cucumber_location)
     elif type(cucumber) is not type(pickleflow) or cucumber != pickleflow:
+        if (
+            erase_cucumber_location
+            and path.endswith(".match.location")
+            and isinstance(cucumber, str)
+            and isinstance(pickleflow, str)
+            and strip_generic_type_args(cucumber) == pickleflow
+        ):
+            return
         differences.add(f"{path}: Cucumber writes {shown(cucumber)}, PickleFlow {shown(pickleflow)}")
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
-        print(f"Usage: {sys.argv[0]} <cucumber.json> <pickleflow.json>", file=sys.stderr)
+    args = sys.argv[1:]
+    erase_cucumber_location = False
+    if "--erase-cucumber-location" in args:
+        erase_cucumber_location = True
+        args = [a for a in args if a != "--erase-cucumber-location"]
+    if len(args) != 2:
+        print(f"Usage: {sys.argv[0]} [--erase-cucumber-location] <cucumber.json> <pickleflow.json>", file=sys.stderr)
         return 2
 
-    cucumber_path = Path(sys.argv[1])
-    pickleflow_path = Path(sys.argv[2])
+    cucumber_path = Path(args[0])
+    pickleflow_path = Path(args[1])
     if not cucumber_path.is_file():
         print(f"ERROR: Missing Cucumber report: {cucumber_path}", file=sys.stderr)
         return 2
@@ -91,7 +118,7 @@ def main() -> int:
     cucumber = normalised(cucumber_path)
     pickleflow = normalised(pickleflow_path)
     differences: set[str] = set()
-    compare("", cucumber, pickleflow, differences)
+    compare("", cucumber, pickleflow, differences, erase_cucumber_location)
 
     if differences:
         print(f"cucumber.json differs between Cucumber and PickleFlow ({len(differences)} difference(s)):")

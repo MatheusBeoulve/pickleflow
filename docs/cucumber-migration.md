@@ -6,6 +6,8 @@ need a regular expression or annotation change first.
 
 The `pickleflow-compat-cucumber-runtime` module bridges `io.cucumber.java` annotations and parameter/table types directly into PickleFlow's polyglot Jandex+ASM bytecode indexer and runtime: its Cucumber glue dialect (`pickleflow-compat-cucumber-glue`, which it brings along) reads Cucumber glue through the same rules as PickleFlow's own, and its adapters run it.
 
+**Supported versions:** PickleFlow's defaults remain **JUnit 5** (`5.10.2`) and **Cucumber 7** (`7.20.1`), and CI also verifies compatibility against **JUnit 6** (`6.1.3`) and **Cucumber 8** (`8.1.0`) using the same modules and runner (`pickleflow-runner-junit5`). No separate compatibility artifacts are needed—override `org.junit:junit-bom` and `io.cucumber:cucumber-bom` in your build if you use JUnit 6 and Cucumber 8.
+
 ---
 
 ## What works out of the box
@@ -241,7 +243,9 @@ name the file and PickleFlow writes it when the run completes, in place of Cucum
 pickleflow.reporting.cucumber-json.file=build/reports/cucumber.json
 ```
 
-It is written from the run's events, with the ids, outline rows and timestamps Cucumber 7 writes: keywords in the
+It is written from the run's events, with the ids, outline rows and timestamps Cucumber 7 and 8 write (and erased
+parameter types in `match.location`, as Cucumber 8 writes, such as `java.util.List` rather than
+`java.util.List<java.lang.String>`): keywords in the
 feature file's language, descriptions, doc strings and data tables, tag places, the definition each step matched
 (`match`), a step no definition matches as `undefined`, and each `@Before`, `@After`, `@BeforeStep` and `@AfterStep`
 hook with its own result, time and what it attached or logged. Cucumber runs a scenario's `@After` hooks whatever its

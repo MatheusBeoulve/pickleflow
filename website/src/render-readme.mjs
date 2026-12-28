@@ -211,7 +211,7 @@ ${ciJobRows}
 
 ### Cucumber Compatibility Matrix
 
-The \`cucumber-compatibility\` job publishes PickleFlow to Maven Local and runs upstream \`cucumber/cucumber-jvm\` \`v7.20.1\` examples through PickleFlow via \`.github/compat/run-compat.sh\`:
+The \`cucumber-compatibility\` job publishes PickleFlow to Maven Local and runs upstream \`cucumber/cucumber-jvm\` suites through PickleFlow via \`.github/compat/run-compat.sh\` on both **Cucumber 7.20.1 + JUnit 5.10.2** and **Cucumber 8.1.0 + JUnit 6.1.3**:
 
 ${compatBullets}
 

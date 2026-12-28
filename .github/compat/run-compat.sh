@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 9 ]; then
-  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms] [pickleflow-properties] [cucumber-properties]" >&2
+if [ "$#" -lt 4 ] || [ "$#" -gt 11 ]; then
+  echo "Usage: $0 <name> <repo-url> <ref> <subdir> [exclude-patterns] [extra-deps] [extra-platforms] [pickleflow-properties] [cucumber-properties] [cucumber-version] [junit-version]" >&2
   exit 2
 fi
 
@@ -15,6 +15,8 @@ EXTRA_DEPS="${6:-}"
 EXTRA_PLATFORMS="${7:-}"
 PICKLEFLOW_PROPERTIES="${8:-}"
 CUCUMBER_PROPERTIES="${9:-}"
+CUCUMBER_VERSION="${10:-7.20.1}"
+JUNIT_VERSION="${11:-5.10.2}"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
@@ -74,7 +76,9 @@ echo "=== [${NAME}] Running Cucumber then PickleFlow against ${TARGET_DIR} (vers
   "-PextraTestDeps=${EXTRA_DEPS}" \
   "-PextraPlatforms=${EXTRA_PLATFORMS}" \
   "-PpickleflowProperties=${PICKLEFLOW_PROPERTIES}" \
-  "-PcucumberProperties=${CUCUMBER_PROPERTIES}"
+  "-PcucumberProperties=${CUCUMBER_PROPERTIES}" \
+  "-PcucumberVersion=${CUCUMBER_VERSION}" \
+  "-PjunitVersion=${JUNIT_VERSION}"
 
 if [ ! -f "${REPORT_SRC}" ]; then
   echo "ERROR: The harness wrote no report at ${REPORT_SRC}" >&2
@@ -82,6 +86,10 @@ if [ ! -f "${REPORT_SRC}" ]; then
 fi
 
 echo "=== [${NAME}] Comparing cucumber.json from Cucumber and PickleFlow ==="
-python3 "${SCRIPT_DIR}/compare-cucumber-json.py" "${CUCUMBER_JSON_SRC}" "${PICKLEFLOW_JSON_SRC}"
+COMPARE_ARGS=()
+if [[ "${CUCUMBER_VERSION}" == 7.* ]]; then
+  COMPARE_ARGS+=("--erase-cucumber-location")
+fi
+python3 "${SCRIPT_DIR}/compare-cucumber-json.py" "${COMPARE_ARGS[@]}" "${CUCUMBER_JSON_SRC}" "${PICKLEFLOW_JSON_SRC}"
 
 echo "=== [${NAME}] Compatibility passed. Reports saved to ${REPORT_DEST_DIR} ==="

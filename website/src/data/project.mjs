@@ -289,7 +289,7 @@ public final class RetryPolicy implements Middleware {
         }
       ],
       closing: "Write what it should do. Prove that it does. Keep proving it.",
-      worksWith: ["Java, Kotlin and Groovy", "JUnit 5 and TestNG", "Spring Boot, Micronaut and Guice", "IntelliJ IDEA"]
+      worksWith: ["Java, Kotlin and Groovy", "JUnit 5/6 and TestNG", "Spring Boot, Micronaut and Guice", "IntelliJ IDEA"]
     },
     version,
     group,
@@ -716,16 +716,19 @@ public class ReceiptSteps {
           name: "Cucumber Compat Matrix",
           environment: "Ubuntu · Java 21 (Temurin) · Maven Local",
           summary:
-            "Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 examples and integration suites (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) via .github/compat/run-compat.sh."
+            "Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm examples and integration suites on both Cucumber 7.20.1 + JUnit 5.10.2 (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) and Cucumber 8.1.0 + JUnit 6.1.3 (calculator, Spring, and Guice) via .github/compat/run-compat.sh."
         }
       ],
       compatMatrix: [
-        "cucumber-jvm-calculator-junit5 (cucumber-jvm v7.20.1)",
-        "cucumber-jvm-calculator-junit4 (cucumber-jvm v7.20.1)",
-        "cucumber-jvm-calculator-cli (cucumber-jvm v7.20.1)",
-        "cucumber-jvm-spring-junit5 (cucumber-jvm v7.20.1)",
-        "cucumber-guice-integration (cucumber-jvm v7.20.1)",
-        "cucumber-jakarta-cdi-example (cucumber-jvm v7.20.1)"
+        "cucumber-jvm-calculator-junit5 (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-jvm-calculator-junit4 (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-jvm-calculator-cli (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-jvm-spring-junit5 (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-guice-integration (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-jakarta-cdi-example (cucumber 7.20.1 + junit 5.10.2)",
+        "cucumber-jvm-8-calculator-junit6 (cucumber 8.1.0 + junit 6.1.3)",
+        "cucumber-jvm-8-spring-junit6 (cucumber 8.1.0 + junit 6.1.3)",
+        "cucumber-guice-8-junit6-integration (cucumber 8.1.0 + junit 6.1.3)"
       ],
       qualityStandards: [
         "Java 21 target with JPMS (module-info.java) and strict module boundary checks (verifyModuleBoundaries)",

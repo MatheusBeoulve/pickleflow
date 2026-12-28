@@ -33,7 +33,7 @@ PickleFlow is an open-source platform for spec-driven development where the spec
 
 **Write what it should do. Prove that it does. Keep proving it.**
 
-Works with Java, Kotlin and Groovy · JUnit 5 and TestNG · Spring Boot, Micronaut and Guice · IntelliJ IDEA. [Try it in your browser →](https://matheusbeoulve.github.io/pickleflow/#playground) · Apache-2.0
+Works with Java, Kotlin and Groovy · JUnit 5/6 and TestNG · Spring Boot, Micronaut and Guice · IntelliJ IDEA. [Try it in your browser →](https://matheusbeoulve.github.io/pickleflow/#playground) · Apache-2.0
 
 ### What's Inside
 
@@ -388,18 +388,21 @@ Every push to `main`, pull request targeting `main`, and manual `workflow_dispat
 | **Build & Check** | Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome | Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact. |
 | **IntelliJ Plugins (Check, IT & Verifier)** | Ubuntu · Java 21 (Temurin) | Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, uploading verifier reports. |
 | **Qodana** | Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2 | Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml). |
-| **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm v7.20.1 examples and integration suites (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) via .github/compat/run-compat.sh. |
+| **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm examples and integration suites on both Cucumber 7.20.1 + JUnit 5.10.2 (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) and Cucumber 8.1.0 + JUnit 6.1.3 (calculator, Spring, and Guice) via .github/compat/run-compat.sh. |
 
 ### Cucumber Compatibility Matrix
 
-The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs upstream `cucumber/cucumber-jvm` `v7.20.1` examples through PickleFlow via `.github/compat/run-compat.sh`:
+The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs upstream `cucumber/cucumber-jvm` suites through PickleFlow via `.github/compat/run-compat.sh` on both **Cucumber 7.20.1 + JUnit 5.10.2** and **Cucumber 8.1.0 + JUnit 6.1.3**:
 
-- `cucumber-jvm-calculator-junit5 (cucumber-jvm v7.20.1)`
-- `cucumber-jvm-calculator-junit4 (cucumber-jvm v7.20.1)`
-- `cucumber-jvm-calculator-cli (cucumber-jvm v7.20.1)`
-- `cucumber-jvm-spring-junit5 (cucumber-jvm v7.20.1)`
-- `cucumber-guice-integration (cucumber-jvm v7.20.1)`
-- `cucumber-jakarta-cdi-example (cucumber-jvm v7.20.1)`
+- `cucumber-jvm-calculator-junit5 (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-jvm-calculator-junit4 (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-jvm-calculator-cli (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-jvm-spring-junit5 (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-guice-integration (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-jakarta-cdi-example (cucumber 7.20.1 + junit 5.10.2)`
+- `cucumber-jvm-8-calculator-junit6 (cucumber 8.1.0 + junit 6.1.3)`
+- `cucumber-jvm-8-spring-junit6 (cucumber 8.1.0 + junit 6.1.3)`
+- `cucumber-guice-8-junit6-integration (cucumber 8.1.0 + junit 6.1.3)`
 
 ### Engineering & Build Standards
 

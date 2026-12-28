@@ -22,6 +22,8 @@ repositories {
 }
 
 val pickleflowVersion = providers.gradleProperty("pickleflowVersion").getOrElse("0.1.0-SNAPSHOT")
+val cucumberVersion = providers.gradleProperty("cucumberVersion").getOrElse("7.20.1")
+val junitVersion = providers.gradleProperty("junitVersion").getOrElse("5.10.2")
 val targetDirProp = providers.gradleProperty("targetDir").orNull
     ?: throw GradleException("Missing required Gradle property -PtargetDir=<path-to-cucumber-project>")
 val targetRoot = file(targetDirProp)
@@ -114,6 +116,8 @@ tasks.named<ProcessResources>("processTestResources") {
 
 dependencies {
     implementation(platform("io.github.pickleflow:pickleflow-bom:$pickleflowVersion"))
+    implementation(platform("io.cucumber:cucumber-bom:$cucumberVersion"))
+    implementation(platform("org.junit:junit-bom:$junitVersion"))
 
     testImplementation(platform("io.github.pickleflow:pickleflow-bom:$pickleflowVersion"))
     testImplementation("io.github.pickleflow:pickleflow-starter-standalone-junit5")
@@ -123,10 +127,10 @@ dependencies {
     pickleflowIndexer("io.github.pickleflow:pickleflow-indexer:$pickleflowVersion")
     pickleflowIndexer("io.github.pickleflow:pickleflow-compat-cucumber-runtime:$pickleflowVersion")
 
-    testImplementation("io.cucumber:cucumber-java:7.20.1")
-    testImplementation("io.cucumber:cucumber-junit-platform-engine:7.20.1")
-    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
+    testImplementation("io.cucumber:cucumber-java")
+    testImplementation("io.cucumber:cucumber-junit-platform-engine")
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 
     extraPlatforms.forEach { bom ->
         implementation(platform(bom))

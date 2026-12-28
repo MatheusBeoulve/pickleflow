@@ -83,50 +83,26 @@ final class AsmTypes {
     }
 
     /**
-     * {@code type} named as {@link java.lang.reflect.Type#getTypeName()} names it, keeping generic type arguments
-     * (such as {@code java.util.List<com.acme.CartSteps$Entry>}), matching Cucumber's {@code MethodFormat.FULL}.
+     * {@code type} named as its erasure (such as {@code java.util.List} for {@code List<com.acme.CartSteps$Entry>}),
+     * matching Cucumber 8's {@code match.location}.
      */
     static String typeName(Type type) {
         return switch (type.kind()) {
             case VOID -> "void";
             case PRIMITIVE -> type.asPrimitiveType().primitive().name().toLowerCase(Locale.ROOT);
             case ARRAY -> typeName(type.asArrayType().constituent()) + "[]".repeat(type.asArrayType().dimensions());
-            case CLASS -> type.name().toString();
-            case PARAMETERIZED_TYPE -> {
-                var parameterized = type.asParameterizedType();
-                StringBuilder out = new StringBuilder(parameterized.name().toString());
-                if (!parameterized.arguments().isEmpty()) {
-                    out.append('<');
-                    for (int i = 0; i < parameterized.arguments().size(); i++) {
-                        if (i > 0) {
-                            out.append(", ");
-                        }
-                        out.append(typeName(parameterized.arguments().get(i)));
-                    }
-                    out.append('>');
-                }
-                yield out.toString();
-            }
-            case TYPE_VARIABLE -> type.asTypeVariable().identifier();
-            case WILDCARD_TYPE -> {
-                var wildcard = type.asWildcardType();
-                if (wildcard.superBound() != null) {
-                    yield "? super " + typeName(wildcard.superBound());
-                }
-                Type upper = wildcard.extendsBound();
-                if (upper != null && !"java.lang.Object".equals(upper.name().toString())) {
-                    yield "? extends " + typeName(upper);
-                }
-                yield "?";
-            }
+            case CLASS, PARAMETERIZED_TYPE -> type.name().toString();
+            case TYPE_VARIABLE -> type.asTypeVariable().bounds().isEmpty()
+                    ? "java.lang.Object" : typeName(type.asTypeVariable().bounds().get(0));
+            case WILDCARD_TYPE -> type.asWildcardType().extendsBound() != null
+                    ? typeName(type.asWildcardType().extendsBound()) : "java.lang.Object";
             default -> "java.lang.Object";
         };
     }
 
     /**
-     * {@code method} as Cucumber's {@code match.location} names it: its class, its name and its generic parameter
-     * types (as {@link java.lang.reflect.Type#getTypeName()} formats them), separated by commas with no spaces, such
-     * as {@code com.acme.CartSteps.add(int,java.util.List<java.lang.String>)}.
+     * {@code method} as Cucumber 8's {@code match.location} names it: its class, its name and its erased parameter
+     * types, separated by commas with no spaces, such as {@code com.acme.CartSteps.add(int,java.util.List)}.
      */
     static String methodName(MethodInfo method) {
         StringBuilder name = new StringBuilder(method.declaringClass().name().toString()).append('.')
