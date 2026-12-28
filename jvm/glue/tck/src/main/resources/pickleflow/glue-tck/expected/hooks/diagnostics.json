@@ -5,7 +5,10 @@
     {
       "code": "jvm/FILTER_NOT_APPLICABLE",
       "severity": "ERROR",
-      "message": "tck.hooks.HookSteps#filteredRun: a run around wraps the whole run: @Where does not apply to it"
+      "message": "tck.hooks.HookSteps#filteredRun: a run around wraps the whole run: @Where does not apply to it",
+      "arguments": {
+        "annotation": "io.github.pickleflow.glue.annotation.api.Where"
+      }
     },
     {
       "code": "jvm/HOOK_PARAMETERS_INVALID",
@@ -23,7 +26,10 @@
     {
       "code": "jvm/FILTER_NOT_APPLICABLE",
       "severity": "ERROR",
-      "message": "tck.hooks.HookSteps#filteredObserver: an observer sees the whole run: @Where does not apply to it"
+      "message": "tck.hooks.HookSteps#filteredObserver: an observer sees the whole run: @Where does not apply to it",
+      "arguments": {
+        "annotation": "io.github.pickleflow.glue.annotation.api.Where"
+      }
     },
     {
       "code": "jvm/OBSERVER_PARAMETER_INVALID",

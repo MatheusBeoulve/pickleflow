@@ -218,6 +218,10 @@ final class PickleFlowApiStubs {
                 public @interface ConfiguredBy {
                     Class<? extends io.github.pickleflow.platform.api.Configurer> value();
                     int order() default 0;
+                    String[] exclusive() default {};
+                    String[] exclusiveOnClass() default {};
+                    String[] unsupported() default {};
+                    String[] managed() default {};
                     @Retention(RetentionPolicy.CLASS)
                     @Target({ElementType.ANNOTATION_TYPE, ElementType.TYPE, ElementType.METHOD})
                     @interface List { ConfiguredBy[] value(); }

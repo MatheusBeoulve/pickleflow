@@ -40,6 +40,10 @@ public final class JvmProblems {
                     "the @Where query that cannot be read, when it is one"));
             case HOOK_SCOPE_UNKNOWN -> List.of(new CodeCatalog.Argument(GlueReader.SCOPE, false,
                     "the scope no node opens, as written but stripped"));
+            case UNSUPPORTED_ANNOTATION_ON_GLUE, EXCLUSIVE_ANNOTATION_MISPLACED -> List.of(new CodeCatalog.Argument(
+                    GlueReader.ANNOTATION, false, "the annotation as written: itself, or the one composing it"));
+            case FILTER_NOT_APPLICABLE -> List.of(new CodeCatalog.Argument(GlueReader.ANNOTATION, false,
+                    "the annotation giving the filter as written, when an annotation gives it"));
             default -> List.of();
         };
     }

@@ -19,6 +19,7 @@ import org.jetbrains.uast.UClass;
 import org.jetbrains.uast.UDeclaration;
 import org.jetbrains.uast.UElement;
 import org.jetbrains.uast.UExpression;
+import org.jetbrains.uast.UField;
 import org.jetbrains.uast.UMethod;
 import org.jetbrains.uast.UParameter;
 import org.jspecify.annotations.Nullable;
@@ -26,6 +27,7 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -156,6 +158,14 @@ final class GlueProblems {
                     continue;
                 }
             }
+            List<UAnnotation> annotations = written(method.getUAnnotations(), problem);
+            for (UAnnotation annotation : annotations) {
+                collected.add(problem, label, At.whole(Objects.requireNonNull(annotation.getSourcePsi())),
+                        List.of(removal(annotation)));
+            }
+            if (!annotations.isEmpty()) {
+                continue;
+            }
             String attribute = problem.arguments().get(GlueReader.ATTRIBUTE);
             if (attribute != null) {
                 PsiElement value = attributeValue(method, attribute);
@@ -205,7 +215,12 @@ final class GlueProblems {
     static List<Shown> of(UClass type) {
         PsiElement source = type.getSourcePsi();
         PsiElement name = nameOf(type);
-        if (source == null || name == null || type.getUAnnotations().isEmpty()) {
+        // what is wrong with a class is told by an annotation on it or on one of its fields
+        List<UAnnotation> declared = new ArrayList<>(type.getUAnnotations());
+        for (UField field : type.getFields()) {
+            declared.addAll(field.getUAnnotations());
+        }
+        if (source == null || name == null || declared.isEmpty()) {
             return List.of();
         }
         PsiClass javaClass = type.getJavaPsi();
@@ -216,9 +231,40 @@ final class GlueProblems {
             if (query != null && !whereLiterals(type, query).isEmpty()) {
                 continue; // a query shows where it cannot be read itself (AnnotationStringAnnotator)
             }
-            collected.add(problem, label, At.whole(name));
+            List<UAnnotation> annotations = written(declared, problem);
+            for (UAnnotation annotation : annotations) {
+                collected.add(problem, label, At.whole(Objects.requireNonNull(annotation.getSourcePsi())),
+                        List.of(removal(annotation)));
+            }
+            if (annotations.isEmpty()) {
+                collected.add(problem, label, At.whole(name));
+            }
         }
         return collected.shown;
+    }
+
+    /**
+     * The annotations among {@code annotations} that {@code problem} names as written, by its
+     * {@link GlueReader#ANNOTATION} argument, which only problems an annotation causes where it does nothing carry.
+     */
+    private static List<UAnnotation> written(List<UAnnotation> annotations, GlueProblem<PsiClass, PsiMethod> problem) {
+        String binaryName = problem.arguments().get(GlueReader.ANNOTATION);
+        if (binaryName == null) {
+            return List.of();
+        }
+        String qualifiedName = binaryName.replace('$', '.');
+        List<UAnnotation> found = new ArrayList<>();
+        for (UAnnotation annotation : annotations) {
+            if (qualifiedName.equals(annotation.getQualifiedName()) && annotation.getSourcePsi() != null) {
+                found.add(annotation);
+            }
+        }
+        return found;
+    }
+
+    private static IntentionAction removal(UAnnotation annotation) {
+        return new RemoveAnnotationFix(Objects.requireNonNull(annotation.getSourcePsi()),
+                Objects.requireNonNull(annotation.getQualifiedName()));
     }
 
     private static List<IntentionAction> fixes(PsiModuleGlue.OutOfCover outOfCover) {

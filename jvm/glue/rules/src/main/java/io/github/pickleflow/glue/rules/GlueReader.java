@@ -101,6 +101,11 @@ public final class GlueReader<C, M, A> {
     public static final String QUERY = "query";
     /** The argument of a problem naming the hook scope at fault, as written but stripped. */
     public static final String SCOPE = "scope";
+    /**
+     * The argument of a problem naming the annotation at fault, by its binary name, as it is written on the class,
+     * field or method: itself, or the composed annotation carrying it.
+     */
+    public static final String ANNOTATION = "annotation";
     /** {@code @Observer}. */
     public static final String OBSERVER = "io.github.pickleflow.glue.annotation.api.Observer";
     /** {@code @ParameterType}. */
@@ -568,7 +573,8 @@ public final class GlueReader<C, M, A> {
                     + " to have the framework make it";
             String via = foundName.equals(directName) ? "" : " (via @" + simpleName(directName) + ")";
             report(JvmProblem.UNSUPPORTED_ANNOTATION_ON_GLUE, owner, method, "@" + simpleName(foundName) + via
-                    + " works only on objects the framework makes, which this glue is not" + fix);
+                    + " works only on objects the framework makes, which this glue is not" + fix,
+                    Map.of(ANNOTATION, directName));
         }
     }
 
@@ -609,7 +615,7 @@ public final class GlueReader<C, M, A> {
             String simple = simpleName(name);
             report(JvmProblem.EXCLUSIVE_ANNOTATION_MISPLACED, owner, method, "@" + simple
                     + " belongs only on " + String.join(", ", allowed.values())
-                    + "; move it there so the scenario context reads it");
+                    + "; move it there so the scenario context reads it", Map.of(ANNOTATION, name));
         }
     }
 
@@ -1468,9 +1474,11 @@ public final class GlueReader<C, M, A> {
     private @Nullable Hook<C, M> buildHook(C owner, M method, String scope, HookPhase phase, int order,
                                            String tagExpression, HookParameter parameter) {
         if (scope.equals(RUN)) {
-            if (hasWhere(backend.annotations(method))) {
+            A where = firstWhere(backend.annotations(method));
+            if (where != null) {
                 report(JvmProblem.FILTER_NOT_APPLICABLE, owner, method,
-                        "a run around wraps the whole run: @Where does not apply to it");
+                        "a run around wraps the whole run: @Where does not apply to it",
+                        Map.of(ANNOTATION, backend.annotationName(where)));
                 return null;
             }
             if (!tagExpression.isBlank()) {
@@ -1541,9 +1549,11 @@ public final class GlueReader<C, M, A> {
                     "an observer method takes the event it observes: an " + EVENT + ", or a type of one");
             return null;
         }
-        if (hasWhere(backend.annotations(method))) {
+        A where = firstWhere(backend.annotations(method));
+        if (where != null) {
             report(JvmProblem.FILTER_NOT_APPLICABLE, owner, method,
-                    "an observer sees the whole run: @Where does not apply to it");
+                    "an observer sees the whole run: @Where does not apply to it",
+                    Map.of(ANNOTATION, backend.annotationName(where)));
             return null;
         }
         int order = values.get("order") instanceof Integer number ? number : 0;
@@ -1751,13 +1761,14 @@ public final class GlueReader<C, M, A> {
         return value;
     }
 
-    private boolean hasWhere(List<A> annotations) {
+    /** @return the first of {@code annotations} that is or composes a {@code @Where}, or {@code null} */
+    private @Nullable A firstWhere(List<A> annotations) {
         for (A annotation : annotations) {
             if (!whereQueries(annotation).isEmpty()) {
-                return true;
+                return annotation;
             }
         }
-        return false;
+        return null;
     }
 
     /** The {@code value}s of the {@code @Where}s {@code annotation} is or composes: strings, or unresolved values. */

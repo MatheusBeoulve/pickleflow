@@ -15,27 +15,42 @@
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
+      "message": "tck.contexts.AuditSteps: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it",
+      "arguments": {
+        "annotation": "tck.contexts.Mock"
+      }
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @Setting belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
+      "message": "tck.contexts.AuditSteps: @Setting belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it",
+      "arguments": {
+        "annotation": "tck.contexts.Setting"
+      }
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps: @ShopTest belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
+      "message": "tck.contexts.AuditSteps: @ShopTest belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it",
+      "arguments": {
+        "annotation": "tck.contexts.ShopTest"
+      }
     },
     {
       "code": "jvm/EXCLUSIVE_ANNOTATION_MISPLACED",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps#clock: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it"
+      "message": "tck.contexts.AuditSteps#clock: @Mock belongs only on OrderSteps (ShopContext), ShopApp (ShopContext); move it there so the scenario context reads it",
+      "arguments": {
+        "annotation": "tck.contexts.Mock"
+      }
     },
     {
       "code": "jvm/UNSUPPORTED_ANNOTATION_ON_GLUE",
       "severity": "ERROR",
-      "message": "tck.contexts.AuditSteps#auditor: @Lookup works only on objects the framework makes, which this glue is not; mark the class @Managed to have the framework make it"
+      "message": "tck.contexts.AuditSteps#auditor: @Lookup works only on objects the framework makes, which this glue is not; mark the class @Managed to have the framework make it",
+      "arguments": {
+        "annotation": "tck.contexts.Lookup"
+      }
     }
   ]
 }

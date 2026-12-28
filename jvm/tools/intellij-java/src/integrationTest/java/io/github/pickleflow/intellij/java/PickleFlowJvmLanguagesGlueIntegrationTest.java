@@ -1087,6 +1087,143 @@ public class PickleFlowJvmLanguagesGlueIntegrationTest extends LightJavaCodeInsi
         assertTrue(myFixture.getFile().getText().contains("@Given(\"an empty cart\")\n"));
     }
 
+    // ---- annotations that do nothing where they are ----
+
+    public void testAWhereOnAJavaRunAroundIsRemovedWithItsImport() {
+        removeAnnotation("Hooks.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Around;
+                import io.github.pickleflow.glue.annotation.api.Where;
+                import io.github.pickleflow.platform.api.Execution;
+                public class Hooks {
+                    @Around(scope = "run")
+                    @Where("@db")
+                    public void wrap(Execution execution) throws Throwable { execution.proceed(); }
+                }
+                """, "@Where(\"@db\")", "Where", "does not apply to it");
+
+        String text = myFixture.getFile().getText();
+        assertTrue(text, text.contains("    @Around(scope = \"run\")\n    public void wrap("));
+        assertFalse(text, text.contains("import io.github.pickleflow.glue.annotation.api.Where;"));
+    }
+
+    public void testAWhereOnAKotlinRunAroundSharingItsLineIsRemoved() {
+        removeAnnotation("Hooks.kt", """
+                package demo
+
+                import io.github.pickleflow.glue.annotation.api.Around
+                import io.github.pickleflow.glue.annotation.api.Where
+                import io.github.pickleflow.platform.api.Execution
+
+                class Hooks {
+                    @Around(scope = "run") @Where("@db")
+                    fun wrap(execution: Execution) { execution.proceed() }
+                }
+                """, "@Where(\"@db\")", "Where", "does not apply to it");
+
+        String text = myFixture.getFile().getText();
+        assertTrue(text, text.contains("    @Around(scope = \"run\") \n    fun wrap(")
+                || text.contains("    @Around(scope = \"run\")\n    fun wrap("));
+        assertFalse(text, text.contains("import io.github.pickleflow.glue.annotation.api.Where"));
+    }
+
+    public void testAFrameworkAnnotationOnGroovyGlueItDoesNotMakeIsRemoved() {
+        addShopContext();
+        removeAnnotation("AuditSteps.groovy", """
+                package shop
+
+                import io.github.pickleflow.glue.annotation.api.Then
+
+                class AuditSteps {
+                    @Lookup
+                    Object auditor() { null }
+
+                    @Then('it is audited')
+                    void audited() {}
+                }
+                """, "@Lookup", "Lookup", "works only on objects the framework makes");
+
+        String text = myFixture.getFile().getText();
+        assertTrue(text, text.contains("class AuditSteps {\n    Object auditor() { null }"));
+    }
+
+    public void testAnAnnotationTheContextReadsOnlyOnItsClassIsRemovedFromAJavaField() {
+        addShopContext();
+        removeAnnotation("AuditSteps.java", """
+                package demo;
+                import io.github.pickleflow.glue.annotation.api.Then;
+                import shop.Mock;
+                public class AuditSteps {
+                    @Mock
+                    Object ledger;
+
+                    @Then("it is audited")
+                    public void audited() {}
+                }
+                """, "@Mock", "Mock", "belongs only on OrderSteps (ShopContext)");
+
+        String text = myFixture.getFile().getText();
+        assertTrue(text, text.contains("public class AuditSteps {\n    Object ledger;"));
+        assertFalse(text, text.contains("import shop.Mock;"));
+    }
+
+    /**
+     * A context made with the class {@code OrderSteps}, which alone may carry {@code @Mock}, of a framework making no
+     * glue, which alone may carry {@code @Lookup}.
+     */
+    private void addShopContext() {
+        PickleFlowApiStubs.addConfigurers(myFixture);
+        myFixture.addClass("""
+                package shop;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target({ElementType.FIELD, ElementType.METHOD})
+                public @interface Mock {}
+                """);
+        myFixture.addClass("""
+                package shop;
+                import java.lang.annotation.*;
+                @Retention(RetentionPolicy.RUNTIME)
+                @Target(ElementType.METHOD)
+                public @interface Lookup {}
+                """);
+        myFixture.addClass("""
+                package shop;
+                public final class ShopContext implements io.github.pickleflow.platform.api.Configurer {
+                    public ShopContext(Class<?> described) {}
+                }
+                """);
+        myFixture.addClass("""
+                package shop;
+                import io.github.pickleflow.glue.annotation.api.Given;
+                import io.github.pickleflow.platform.api.ConfiguredBy;
+                @ConfiguredBy(value = ShopContext.class, exclusive = "shop.Mock", unsupported = "shop.Lookup")
+                public class OrderSteps {
+                    @Given("an order")
+                    public void order() {}
+                }
+                """);
+    }
+
+    /**
+     * Opens glue with {@code written}, an annotation doing nothing there, checks the error is on it, applies the fix
+     * removing it and checks the error is gone.
+     */
+    private void removeAnnotation(String fileName, String glue, String written, String name, String error) {
+        PsiFile file = myFixture.configureByText(fileName, glue);
+        List<HighlightInfo> errors = myFixture.doHighlighting(HighlightSeverity.ERROR);
+        assertTrue("on the annotation: " + errors, errors.stream().anyMatch(info ->
+                written.equals(info.getText()) && info.getDescription().contains(error)));
+
+        myFixture.getEditor().getCaretModel().moveToOffset(file.getText().indexOf(written) + 1);
+        myFixture.launchAction(myFixture.findSingleIntention("Remove @" + name));
+        PsiDocumentManager.getInstance(getProject()).commitAllDocuments();
+
+        assertFalse(myFixture.getFile().getText(), myFixture.getFile().getText().contains(written));
+        assertTrue("nothing wrong once removed", myFixture.doHighlighting(HighlightSeverity.ERROR).stream()
+                .noneMatch(info -> info.getDescription() != null && info.getDescription().contains(error)));
+    }
+
     /** Applies the one fix offered for an unavailable step. */
     private void applyFix(PsiFile feature, String pattern) {
         List<IntentionAction> fixes = unavailability(feature, pattern).fixes().stream()
