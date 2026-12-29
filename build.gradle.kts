@@ -10,19 +10,18 @@ import org.gradle.api.file.FileSystemOperations
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Delete
+import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
-import org.gradle.testing.jacoco.plugins.JacocoCoverageReport
-import org.gradle.testing.jacoco.tasks.JacocoReport
 import javax.inject.Inject
 
 plugins {
     base
-    `jacoco-report-aggregation`
+    id("pickleflow.coverage-aggregation")
 }
 
 group = "io.github.pickleflow"
@@ -32,24 +31,48 @@ repositories {
     mavenCentral()
 }
 
-// The published modules settings.gradle.kts declares: what the release stages and what coverage aggregates.
+// The published modules settings.gradle.kts declares: what the release stages.
 @Suppress("UNCHECKED_CAST")
 val publishedProjects: List<String> = extra["pickleflow.publishedModules"] as List<String>
 
-dependencies {
-    publishedProjects.filter { it != ":pickleflow-bom" }.forEach { jacocoAggregation(project(it)) }
+// Qodana, as the CI job runs it, on this machine and without Docker: the pre-push hook in .githooks runs it, so a
+// push with a problem Qodana finds is refused before CI would fail on it.
+val qodanaResults: Provider<Directory> = layout.buildDirectory.dir("qodana/results")
+val qodana = tasks.register<Exec>("qodana") {
+    group = "verification"
+    description = "Runs Qodana natively with qodana.yaml, failing on any problem. Needs the Qodana CLI."
+    val project = rootDir.absolutePath
+    val results = qodanaResults.get().asFile.absolutePath
+    val arguments = listOf("scan", "--within-docker", "false", "--project-dir", project, "--results-dir", results,
+        "--fail-threshold", "0", "--print-problems")
+    doFirst {
+        // the CLI by its absolute path: the process Gradle starts need not see the PATH this build was started with
+        val qodanaCli = (System.getenv("PATH").orEmpty().split(File.pathSeparator) +
+            listOf("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"))
+            .map { File(it, "qodana") }
+            .firstOrNull { it.canExecute() }
+            ?: throw GradleException("The qodana task needs the Qodana CLI on the PATH: brew install " +
+                "jetbrains/utils/qodana, or see https://www.jetbrains.com/help/qodana/deploy-qodana.html")
+        commandLine(listOf(qodanaCli.absolutePath) + arguments)
+    }
 }
 
-reporting {
-    reports {
-        register<JacocoCoverageReport>("testCodeCoverageReport") {
-            testSuiteName.set("test")
-        }
+// The repository's hooks, .githooks: set once on a clone by the first check that runs off CI.
+val installGitHooks = tasks.register<Exec>("installGitHooks") {
+    group = "build setup"
+    description = "Makes git run the repository's hooks in .githooks, such as Qodana before a push."
+    commandLine("git", "config", "core.hooksPath", ".githooks")
+    onlyIf("not on CI, where nothing pushes") { System.getenv("CI") == null }
+    onlyIf("not set already") {
+        providers.exec {
+            commandLine("git", "config", "--get", "core.hooksPath")
+            isIgnoreExitValue = true
+        }.standardOutput.asText.get().trim() != ".githooks"
     }
 }
 
 tasks.named("check") {
-    dependsOn(tasks.named<JacocoReport>("testCodeCoverageReport"))
+    dependsOn(installGitHooks)
 }
 
 abstract class InstallLocalPluginsTask : DefaultTask() {

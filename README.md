@@ -385,9 +385,9 @@ Every push to `main`, pull request targeting `main`, and manual `workflow_dispat
 
 | Job | Environment | Scope |
 |---|---|---|
-| **Build & Check** | Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome | Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact. |
-| **IntelliJ Plugins (Check, IT & Verifier)** | Ubuntu · Java 21 (Temurin) | Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, uploading verifier reports. |
-| **Qodana** | Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2 | Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml). |
+| **Build & Check** | Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome | Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules, failing when the tests run less than 80% of the lines the push or pull request adds or changes; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact. |
+| **IntelliJ Plugins (Check, IT & Verifier)** | Ubuntu · Java 21 (Temurin) | Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, with each plugin's 80% new-code coverage gate over its unit and IDE tests, uploading verifier reports. |
+| **Qodana** | Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2 | Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml); ./gradlew qodana runs the same locally, and the repository's pre-push hook (.githooks) runs it before every push. |
 | **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm examples and integration suites on both Cucumber 7.20.1 + JUnit 5.10.2 (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) and Cucumber 8.1.0 + JUnit 6.1.3 (calculator, Spring, and Guice) via .github/compat/run-compat.sh. |
 
 ### Cucumber Compatibility Matrix
@@ -410,7 +410,9 @@ The `cucumber-compatibility` job publishes PickleFlow to Maven Local and runs up
 - JSpecify @NullMarked enforced at compile time by NullAway + ErrorProne (-Werror)
 - Checkstyle 10.26.1 with zero warnings/errors and Javadoc -Xwerror
 - No internal third-party implementation APIs (verifyNoInternalThirdPartyApis)
-- JaCoCo 0.8.14 aggregated coverage across platform, indexer, Gherkin, config, injection, reporting, runners, and starters
+- JaCoCo 0.8.14 aggregated coverage of the published modules, measured by every test the build runs: unit tests, integration-test modules, the Cucumber parity run and the sample Gradle and Maven builds
+- New code covered at 80% or more (verifyNewCodeCoverage): the lines changed since the upstream, or since the commit before a push in CI, locally and in CI
+- Qodana before every push: ./gradlew check sets git's hooks to .githooks, whose pre-push hook runs ./gradlew qodana (needs the Qodana CLI)
 
 ---
 
@@ -429,6 +431,9 @@ The [`website/`](website) module (`:pickleflow-website`) builds a static website
 ```bash
 # Full library, Wasm & website verification
 ./gradlew check -x :pickleflow-intellij-gherkin:check -x :pickleflow-intellij-java:check
+
+# Qodana, as CI runs it, natively (needs the Qodana CLI: brew install jetbrains/utils/qodana)
+./gradlew qodana
 
 # Build static website bundle & ZIP archive
 ./gradlew :pickleflow-website:build

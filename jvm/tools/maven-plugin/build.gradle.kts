@@ -21,6 +21,11 @@ dependencies {
     compileOnly(libs.maven.plugin.api)
     compileOnly(libs.maven.core)
     compileOnly(libs.maven.plugin.annotations)
+
+    // the goals run on a MavenProject of their own, their parameters set as Maven injects them
+    testImplementation(libs.maven.plugin.api)
+    testImplementation(libs.maven.core)
+    testCompileOnly(libs.maven.plugin.annotations)
 }
 
 tasks.named<ProcessResources>("processResources") {

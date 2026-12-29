@@ -183,10 +183,25 @@ tasks.named<JavaCompile>("compileIntegrationTestJava").configure {
     }
 }
 
-// IntelliJ Platform's PathClassLoader test sandbox does not feed JaCoCo's offline test report meaningfully.
-tasks.named("jacocoTestReport").configure {
-    enabled = false
+// IntelliJ Platform's PathClassLoader defines the plugin's classes without a code source, which JaCoCo leaves out
+// unless told to; the JDK's own classes are left out, as Gradle advises when it is.
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
 }
+
+// Measured by both suites, the unit tests and the IDE integration tests, which the convention runs first.
+val coverageReport = tasks.named<JacocoReport>("jacocoTestReport") {
+    executionData.setFrom(fileTree(layout.buildDirectory.dir("jacoco")) { include("*.exec") })
+}
+
+registerNewCodeCoverage(
+    project,
+    coverageReport.map { it.reports.xml.outputLocation.get().asFile },
+    sourceSets.named("main").map { it.allJava.srcDirs }
+)
 
 intellijPlatform {
     buildSearchableOptions = false

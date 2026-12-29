@@ -695,21 +695,21 @@ public class ReceiptSteps {
           name: "Build & Check",
           environment: "Ubuntu · Java 21 (Temurin) · Node.js 24 · Google Chrome",
           summary:
-            "Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact."
+            "Runs ./gradlew check (excluding IntelliJ checks) across all library, indexer, Gherkin, WasmGC browser/Node IT, starter, integration-test, and website modules, failing when the tests run less than 80% of the lines the push or pull request adds or changes; uploads JaCoCo aggregated coverage, test reports on failure, and the static website bundle artifact."
         },
         {
           id: "intellij-plugins",
           name: "IntelliJ Plugins (Check, IT & Verifier)",
           environment: "Ubuntu · Java 21 (Temurin)",
           summary:
-            "Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, uploading verifier reports."
+            "Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, with each plugin's 80% new-code coverage gate over its unit and IDE tests, uploading verifier reports."
         },
         {
           id: "qodana",
           name: "Qodana",
           environment: "Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2",
           summary:
-            "Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml)."
+            "Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml); ./gradlew qodana runs the same locally, and the repository's pre-push hook (.githooks) runs it before every push."
         },
         {
           id: "cucumber-compatibility",
@@ -735,13 +735,19 @@ public class ReceiptSteps {
         "JSpecify @NullMarked enforced at compile time by NullAway + ErrorProne (-Werror)",
         "Checkstyle 10.26.1 with zero warnings/errors and Javadoc -Xwerror",
         "No internal third-party implementation APIs (verifyNoInternalThirdPartyApis)",
-        "JaCoCo 0.8.14 aggregated coverage across platform, indexer, Gherkin, config, injection, reporting, runners, and starters"
+        "JaCoCo 0.8.14 aggregated coverage of the published modules, measured by every test the build runs: unit tests, integration-test modules, the Cucumber parity run and the sample Gradle and Maven builds",
+        "New code covered at 80% or more (verifyNewCodeCoverage): the lines changed since the upstream, or since the commit before a push in CI, locally and in CI",
+        "Qodana before every push: ./gradlew check sets git's hooks to .githooks, whose pre-push hook runs ./gradlew qodana (needs the Qodana CLI)"
       ]
     },
     commands: [
       {
         title: "Full library, Wasm & website verification",
         command: "./gradlew check -x :pickleflow-intellij-gherkin:check -x :pickleflow-intellij-java:check"
+      },
+      {
+        title: "Qodana, as CI runs it, natively (needs the Qodana CLI: brew install jetbrains/utils/qodana)",
+        command: "./gradlew qodana"
       },
       {
         title: "Build static website bundle & ZIP archive",

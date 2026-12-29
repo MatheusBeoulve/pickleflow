@@ -8,7 +8,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -156,10 +159,17 @@ class GradleConsumerErgonomicsTest {
     }
 
     private static GradleRunner gradle(SampleProject project, String... arguments) {
+        List<String> withCoverage = new ArrayList<>();
+        try {
+            withCoverage.addAll(project.gradleCoverageArguments());
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        withCoverage.addAll(List.of(arguments));
         return GradleRunner.create()
                 .withProjectDir(project.dir().toFile())
                 .withTestKitDir(SampleProject.downloads("gradle").toFile())
-                .withArguments(arguments)
+                .withArguments(withCoverage)
                 .forwardOutput();
     }
 

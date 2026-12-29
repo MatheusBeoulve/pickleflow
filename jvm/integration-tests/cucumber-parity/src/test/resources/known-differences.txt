@@ -4,3 +4,9 @@
 
 # PickleFlow emits erased parameter types in match.location to match Cucumber 8; Cucumber 7 keeps generic arguments.
 [].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.TillSteps.entries(java.util.List<java.lang.String>)", PickleFlow "io.github.pickleflow.it.cucumberparity.TillSteps.entries(java.util.List)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.books(java.util.List<io.github.pickleflow.it…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.books(java.util.List)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.counts(java.util.List<io.github.pickleflow.i…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.counts(java.util.List)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.records(java.util.List<java.util.Map<java.la…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.records(java.util.List)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.rows(java.util.List<java.util.List<java.lang…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.rows(java.util.List)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.settings(java.util.Map<java.lang.String, jav…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.settings(java.util.Map)"
+[].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.shelves(java.util.List<io.github.pickleflow.…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.shelves(java.util.List)"

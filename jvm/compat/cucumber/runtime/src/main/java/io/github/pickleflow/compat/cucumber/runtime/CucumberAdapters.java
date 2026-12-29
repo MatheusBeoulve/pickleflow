@@ -108,6 +108,16 @@ public final class CucumberAdapters {
     }
 
     /**
+     * The text of a DocString, which Cucumber passes to a {@code String} parameter whatever its content type.
+     *
+     * @param docString the step's DocString
+     * @return its content
+     */
+    public static String toDocStringContent(DocString docString) {
+        return docString.content();
+    }
+
+    /**
      * Functional interface matching Cucumber's {@code @DefaultParameterTransformer},
      * {@code @DefaultDataTableEntryTransformer}, and {@code @DefaultDataTableCellTransformer} method signature.
      */

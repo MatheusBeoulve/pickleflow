@@ -99,6 +99,7 @@ public final class CucumberGlueDialect implements GlueDialect {
     private static final String ADAPTERS_CLASS = "io.github.pickleflow.compat.cucumber.runtime.CucumberAdapters";
     private static final TypeAdapter DATA_TABLE_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDataTable");
     private static final TypeAdapter DOC_STRING_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocString");
+    private static final TypeAdapter DOC_STRING_CONTENT_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocStringContent");
     private static final TypeAdapter STRING_MAP_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toStringMap");
     private static final TypeAdapter STRING_LIST_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toStringList");
     private static final TypeAdapter STRING_MAP_LIST_ADAPTER =
@@ -246,7 +247,12 @@ public final class CucumberGlueDialect implements GlueDialect {
 
     @Override
     public @Nullable TypeAdapter docStringAdapter(JvmType parameterType) {
-        return erased(parameterType).equals(CUCUMBER_DOC_STRING) ? DOC_STRING_ADAPTER : null;
+        return switch (erased(parameterType)) {
+            case CUCUMBER_DOC_STRING -> DOC_STRING_ADAPTER;
+            // as Cucumber does, a String takes a DocString's text
+            case "java.lang.String" -> DOC_STRING_CONTENT_ADAPTER;
+            default -> null;
+        };
     }
 
     private static <T> void addIfPresent(List<T> list, @Nullable T item) {

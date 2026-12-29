@@ -1,5 +1,7 @@
 package io.github.pickleflow.it.consumer;
 
+import org.jspecify.annotations.Nullable;
+
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
@@ -46,6 +48,38 @@ final class SampleProject {
             }
         }
         return new SampleProject(target);
+    }
+
+    /**
+     * The JaCoCo agent the test run records coverage with, so the JVMs a sample build starts record into the same
+     * file: absent when the test runs without one, as from an IDE.
+     */
+    static @Nullable String coverageAgent() {
+        String agent = System.getProperty("pickleflow.coverage.agent");
+        return agent == null || agent.isBlank() ? null : agent;
+    }
+
+    /**
+     * The arguments that make a Gradle build of this project record coverage of PickleFlow's code, in the daemon
+     * running the build (the plugin, the indexer) and in its test JVMs (the runners): none without an agent.
+     *
+     * @return the arguments to put before the tasks
+     */
+    List<String> gradleCoverageArguments() throws IOException {
+        String agent = coverageAgent();
+        if (agent == null) {
+            return List.of();
+        }
+        Path properties = dir.resolve("gradle.properties");
+        if (!Files.exists(properties)) {
+            // Gradle's own daemon defaults, with the agent
+            Files.writeString(properties, "org.gradle.jvmargs=-Xmx512m -XX:MaxMetaspaceSize=384m " + agent + "\n");
+        }
+        Path init = dir.resolve("pickleflow-coverage.init.gradle");
+        if (!Files.exists(init)) {
+            Files.writeString(init, "allprojects { tasks.withType(Test).configureEach { jvmArgs('" + agent + "') } }\n");
+        }
+        return List.of("--init-script", init.toString());
     }
 
     /**

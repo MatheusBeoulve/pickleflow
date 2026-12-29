@@ -1,0 +1,4 @@
+#!/bin/sh
+# Runs Qodana before a push leaves this machine, as the CI job runs it: any problem refuses the push.
+# The qodana task needs the Qodana CLI: brew install jetbrains/utils/qodana (or see https://www.jetbrains.com/help/qodana/).
+exec ./gradlew qodana --console=plain

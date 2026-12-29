@@ -75,12 +75,20 @@ class MavenConsumerErgonomicsTest {
     }
 
     private static void mvn(SampleProject project, String goal) throws IOException, InterruptedException {
-        List<String> command = new ArrayList<>(List.of(
-                "mvn", "--batch-mode", "-Dmaven.repo.local=" + LOCAL_REPOSITORY, goal));
-        Process process = new ProcessBuilder(command)
+        String agent = SampleProject.coverageAgent();
+        List<String> command = new ArrayList<>(List.of("mvn", "--batch-mode", "-Dmaven.repo.local=" + LOCAL_REPOSITORY));
+        if (agent != null) {
+            // coverage of PickleFlow's code in Surefire's JVM (the runners); MAVEN_OPTS gives it Maven's (the plugin)
+            command.add("-DargLine=" + agent);
+        }
+        command.add(goal);
+        ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(project.dir().toFile())
-                .redirectErrorStream(true)
-                .start();
+                .redirectErrorStream(true);
+        if (agent != null) {
+            builder.environment().put("MAVEN_OPTS", agent);
+        }
+        Process process = builder.start();
         String output = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
         boolean finished = process.waitFor(10, TimeUnit.MINUTES);
         assertThat(finished).as("mvn %s timed out:%n%s", goal, output).isTrue();

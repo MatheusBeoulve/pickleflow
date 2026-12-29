@@ -353,7 +353,7 @@ class CucumberIndexerTest {
     }
 
     @Test
-    void passesCucumberDataTableAndDocStringDirectlyIncludingTranspose() throws Exception {
+    void passesCucumberDataTableAndDocStringDirectlyIncludingTransposeAndADocStringsText() throws Exception {
         CucumberCompilation compilation = new CucumberCompilation(temp)
                 .feature("features/direct.feature", """
                         Feature: Direct blocks
@@ -364,6 +364,10 @@ class CucumberIndexerTest {
                             And a doc:
                               \"\"\"yaml
                               key: value
+                              \"\"\"
+                            And a text:
+                              \"\"\"yaml
+                              plain: text
                               \"\"\"
                         """)
                 .source("direct.DirectDefs", """
@@ -389,6 +393,11 @@ class CucumberIndexerTest {
                             public void doc(DocString doc) {
                                 LOG.add("doc=" + doc.getContentType() + ":" + doc.getContent().strip());
                             }
+
+                            @Given("a text:")
+                            public void text(String text) {
+                                LOG.add("text=" + text.strip());
+                            }
                         }
                         """)
                 .compile();
@@ -405,7 +414,8 @@ class CucumberIndexerTest {
         List<String> log = (List<String>) defs.getField("LOG").get(null);
         assertThat(log).containsExactly(
                 "rows=[[k1, v1], [k2, v2]]",
-                "doc=yaml:key: value");
+                "doc=yaml:key: value",
+                "text=plain: text");
     }
 
     @Test

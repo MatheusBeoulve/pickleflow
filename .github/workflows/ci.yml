@@ -12,6 +12,11 @@ on:
 permissions:
   contents: read
 
+env:
+  # What verifyNewCodeCoverage measures new code from: the pull request's base, or the commit before the push. A
+  # manual run measures what main adds to origin/main: nothing.
+  PICKLEFLOW_COVERAGE_BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -23,6 +28,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the new-code coverage gate diffs against the commit before the push, or the pull request's base
+          fetch-depth: 0
 
       - name: Free disk space
         run: |
@@ -109,6 +117,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # the new-code coverage gate diffs against the commit before the push, or the pull request's base
+          fetch-depth: 0
 
       - name: Free disk space
         run: |

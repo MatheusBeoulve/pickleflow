@@ -47,6 +47,24 @@ tasks.named<Test>("test") {
     systemProperty("pickleflow.version", project.version.toString())
     inputs.dir(sampleProjects).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("sampleProjects")
     systemProperty("pickleflow.samples", sampleProjects.asFile.absolutePath)
+    jvmArgumentProviders.add(SampleCoverage(extensions.getByType<JacocoTaskExtension>()))
+}
+
+/**
+ * The JaCoCo agent the sample builds' JVMs record PickleFlow's coverage with, into this test's own execution data: the
+ * build plugins run only there. The agent's jar is the one this test runs with; the file is absolute, as the sample
+ * builds run elsewhere, and appended to, as they share it.
+ */
+class SampleCoverage(@get:Internal val jacoco: JacocoTaskExtension) : CommandLineArgumentProvider {
+    override fun asArguments(): List<String> {
+        if (!jacoco.isEnabled) {
+            return listOf()
+        }
+        val agentJar = jacoco.asJvmArg.removePrefix("-javaagent:").substringBefore('=')
+        val agent = "-javaagent:$agentJar=destfile=${jacoco.destinationFile!!.absolutePath},append=true,inclnolocationclasses=true," +
+            "includes=io.github.pickleflow.*"
+        return listOf("-Dpickleflow.coverage.agent=$agent")
+    }
 }
 
 // The downloads directory is where the sample builds look first, not what they build: not an input of the test.
