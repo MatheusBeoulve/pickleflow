@@ -1,3 +1,6 @@
+// CHECKSTYLE.OFF: FileLength one lexing state - the token queue, the cursor and the packed state word - is shared
+// by every method; split, each part would pass it around or reach back into it, on the lexer's hot path
+
 package io.github.pickleflow.gherkin.syntax;
 
 import io.github.pickleflow.gherkin.model.Word;

@@ -28,6 +28,10 @@
         <property name="format" value="\s+$"/>
         <property name="message" value="Line has trailing whitespace."/>
     </module>
+    <!-- A file past the limit holds more than one concern: split it. The build sets the limit per source set. -->
+    <module name="FileLength">
+        <property name="max" value="${fileLengthMax}" default="800"/>
+    </module>
     <module name="LineLength">
         <property name="max" value="130"/>
         <property name="ignorePattern" value="^(package|import) |^\s*(\*|//).*https?://|^\s*\* \{@link [^ ]+\}$"/>

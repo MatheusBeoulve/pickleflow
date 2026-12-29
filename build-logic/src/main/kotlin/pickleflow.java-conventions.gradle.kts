@@ -73,6 +73,8 @@ checkstyle {
 
 tasks.withType<Checkstyle>().configureEach {
     exclude("**/module-info.java")
+    // production files stay small; tests, integration tests and fixtures may hold more cases in one file
+    configProperties = mapOf("fileLengthMax" to if (name == "checkstyleMain") 800 else 2100)
 }
 
 jacoco {
