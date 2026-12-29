@@ -14,6 +14,9 @@ import java.util.regex.PatternSyntaxException;
  */
 final class StepCompiler {
 
+    /** How many letters and digits a step expression's literal text needs for its near misses to count. */
+    static final int NEAR_MISS_LITERAL = 3;
+
     private StepCompiler() {}
 
     static CompiledStep compile(StepType stepType, StepMatcher.Notation notation, boolean capturesOnly) {
@@ -140,7 +143,7 @@ final class StepCompiler {
         try {
             Pattern plainPattern = Pattern.compile(plain.toString());
             String outlineSource = regex == null ? null : regex.toString();
-            String looseSource = loose == null || captures.isEmpty() || literal < StepMatcher.NEAR_MISS_LITERAL
+            String looseSource = loose == null || captures.isEmpty() || literal < NEAR_MISS_LITERAL
                     ? null : loose.toString();
             // with no placeholder, the whole text is the prefix: the suffix would repeat it
             return new CompiledStep(stepType, plainPattern, outlineSource, looseSource, List.copyOf(captures), null,

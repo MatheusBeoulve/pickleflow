@@ -1,11 +1,10 @@
 package io.github.pickleflow.platform.tree;
 
-import io.github.pickleflow.injection.api.Lifetime;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.Middleware;
+import io.github.pickleflow.platform.tree.internal.ExecutionConfigurationScope;
 
 import java.util.Objects;
-import java.util.function.Supplier;
 
 /**
  * How a scope runs its configurers: each as an around's middleware that configures the scope, then lets it run, in
@@ -22,27 +21,6 @@ public final class Configuring {
      */
     public static Middleware middleware(Configurer configurer) {
         Objects.requireNonNull(configurer, "configurer");
-        return middleware(() -> configurer);
-    }
-
-    /**
-     * @param configurer gives the configurer of a scope each time the scope runs
-     * @return the middleware running it, then the scope
-     */
-    static Middleware middleware(Supplier<Configurer> configurer) {
-        return execution -> {
-            ExecutionConfigurationScope scope = new ExecutionConfigurationScope(execution);
-            try {
-                configurer.get().configure(scope);
-            } finally {
-                scope.finish();
-            }
-            Lifetime runsIn = scope.runsIn();
-            if (runsIn != null) {
-                execution.proceed(runsIn);
-            } else {
-                execution.proceed();
-            }
-        };
+        return ExecutionConfigurationScope.middleware(() -> configurer);
     }
 }

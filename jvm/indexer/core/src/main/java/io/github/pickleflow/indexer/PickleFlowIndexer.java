@@ -21,6 +21,17 @@ import io.github.pickleflow.glue.rules.GlueExports;
 import io.github.pickleflow.glue.rules.GlueReader;
 import io.github.pickleflow.glue.rules.JvmProblems;
 import io.github.pickleflow.indexer.api.FeatureSource;
+import io.github.pickleflow.indexer.internal.AsmTypes;
+import io.github.pickleflow.indexer.internal.BytecodeBridgeWriter;
+import io.github.pickleflow.indexer.internal.BytecodeSourcePositions;
+import io.github.pickleflow.indexer.internal.BytecodeSpecificationWriter;
+import io.github.pickleflow.indexer.internal.BytecodeTagWriter;
+import io.github.pickleflow.indexer.internal.ClasspathLookup;
+import io.github.pickleflow.indexer.internal.FeatureFinder;
+import io.github.pickleflow.indexer.internal.GeneratedOutput;
+import io.github.pickleflow.indexer.internal.IndexerJson;
+import io.github.pickleflow.indexer.internal.JandexAnnotationModel;
+import io.github.pickleflow.indexer.internal.JandexGlueBackend;
 import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import io.github.pickleflow.interchange.catalog.CodeCatalogs;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReport;
@@ -38,15 +49,8 @@ import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassTooLargeException;
 import org.objectweb.asm.MethodTooLargeException;
 
-import java.io.BufferedWriter;
-import java.io.IOException;
-import java.io.OutputStreamWriter;
-import java.io.UncheckedIOException;
-import java.io.Writer;
 import java.net.URI;
 import java.net.URISyntaxException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -61,11 +65,11 @@ import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
 
-import static io.github.pickleflow.indexer.ClassIndexes.indexLocalClasses;
-import static io.github.pickleflow.indexer.ClassIndexes.loadExternalIndexes;
-import static io.github.pickleflow.indexer.ClassIndexes.writeJandexIndex;
-import static io.github.pickleflow.indexer.ClassIndexes.writeProjectMarker;
-import static io.github.pickleflow.indexer.FeatureChecks.checkFeatures;
+import static io.github.pickleflow.indexer.internal.ClassIndexes.indexLocalClasses;
+import static io.github.pickleflow.indexer.internal.ClassIndexes.loadExternalIndexes;
+import static io.github.pickleflow.indexer.internal.ClassIndexes.writeJandexIndex;
+import static io.github.pickleflow.indexer.internal.ClassIndexes.writeProjectMarker;
+import static io.github.pickleflow.indexer.internal.FeatureChecks.checkFeatures;
 
 /**
  * Polyglot JVM bytecode indexer and specification generator powered by Jandex and ASM.
@@ -313,8 +317,8 @@ public final class PickleFlowIndexer {
                             base.parameterTypes(), base.docStringTypes(), base.converters(),
                             new GherkinVocabulary.Origin(PRODUCER, Instant.now().toString(), fingerprint,
                                     featureRoots(files, output.file(VOCABULARY))));
-                    writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
-                    writeJson(output.file(BINDINGS), GlueExports.bindings(glue, backend, PRODUCER, fingerprint,
+                    GeneratedOutput.writeJson(output.file(VOCABULARY), Vocabularies.write(vocabulary));
+                    GeneratedOutput.writeJson(output.file(BINDINGS), GlueExports.bindings(glue, backend, PRODUCER, fingerprint,
                             featurePaths, positions).write());
                 }
                 emitJsonNanos += System.nanoTime() - j0;
@@ -349,9 +353,9 @@ public final class PickleFlowIndexer {
                     byte[] specBytes = specification(name, found.locations(), glue, tagWriter, errors, diagnostics);
                     if (specBytes != null) {
                         specClassName = name;
-                        writeClass(output, specClassName, specBytes);
+                        output.writeClass(specClassName, specBytes);
                         emittedClasses++;
-                        writeText(output.file(SERVICES), specClassName + "\n");
+                        GeneratedOutput.writeText(output.file(SERVICES), specClassName + "\n");
                     }
                 }
 
@@ -360,7 +364,7 @@ public final class PickleFlowIndexer {
                     if (localClassNames.contains(tagName) || !lookup.has(tagImpl.replace('.', '/') + ".class")) {
                         ClassInfo tagInfo = composite.getClassByName(tagName);
                         if (tagInfo != null) {
-                            writeClass(output, tagImpl, tagWriter.write(tagInfo));
+                            output.writeClass(tagImpl, tagWriter.write(tagInfo));
                             emittedClasses++;
                         }
                     }
@@ -462,7 +466,7 @@ public final class PickleFlowIndexer {
                     aroundsByOwner.getOrDefault(name, List.of()),
                     observersByOwner.getOrDefault(name, List.of()),
                     lookup);
-            writeClass(output, AsmTypes.bridgeBinaryName(name.toString()), bytes);
+            output.writeClass(AsmTypes.bridgeBinaryName(name.toString()), bytes);
             count++;
         }
         return count;
@@ -501,7 +505,7 @@ public final class PickleFlowIndexer {
     private static void writeDiagnosticsAndCatalogs(GeneratedOutput output, String fingerprint,
                                                     List<DiagnosticReport.Diagnostic> diagnostics,
                                                     List<GlueDialect> dialects) {
-        writeJson(output.file(DIAGNOSTICS),
+        GeneratedOutput.writeJson(output.file(DIAGNOSTICS),
                 DiagnosticReports.write(new DiagnosticReport(PRODUCER, fingerprint, diagnostics)));
         List<CodeCatalog> catalogs = new ArrayList<>(List.of(JvmProblems.catalog(), InterchangeDiagnostics.catalog()));
         for (GlueDialect dialect : dialects) {
@@ -512,38 +516,7 @@ public final class PickleFlowIndexer {
         }
         catalogs.sort(Comparator.comparing(CodeCatalog::owner));
         for (CodeCatalog catalog : catalogs) {
-            writeJson(output.file(CATALOGS + catalog.owner() + ".json"), CodeCatalogs.write(catalog));
-        }
-    }
-
-    private static void writeClass(GeneratedOutput output, String binaryName, byte[] bytes) {
-        Path file = output.file(binaryName.replace('.', '/') + ".class");
-        try {
-            Files.createDirectories(file.getParent());
-            Files.write(file, bytes);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + file, e);
-        }
-    }
-
-    private static void writeJson(Path file, Map<String, ?> data) {
-        try {
-            Files.createDirectories(file.getParent());
-            try (Writer writer = new BufferedWriter(
-                    new OutputStreamWriter(Files.newOutputStream(file), StandardCharsets.UTF_8))) {
-                IndexerJson.writeTo(data, writer);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + file, e);
-        }
-    }
-
-    static void writeText(Path file, String text) {
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, text, StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + file, e);
+            GeneratedOutput.writeJson(output.file(CATALOGS + catalog.owner() + ".json"), CodeCatalogs.write(catalog));
         }
     }
 

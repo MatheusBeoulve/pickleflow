@@ -4,7 +4,6 @@ import io.avaje.spi.ServiceProvider;
 import io.github.pickleflow.platform.api.Completed;
 import io.github.pickleflow.platform.api.Container;
 import io.github.pickleflow.platform.api.Descriptor;
-import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.platform.api.ExecutableSpecification;
 import io.github.pickleflow.platform.api.Node;
@@ -14,6 +13,11 @@ import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.runtime.Launcher;
 import io.github.pickleflow.platform.runtime.NodesFailedError;
 import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.junit5.internal.DelegatingListener;
+import io.github.pickleflow.runner.junit5.internal.DiscoverySelectors;
+import io.github.pickleflow.runner.junit5.internal.PickleFlowEngineDescriptor;
+import io.github.pickleflow.runner.junit5.internal.PickleFlowNodeDescriptor;
+import io.github.pickleflow.runner.junit5.internal.PickleFlowSpecificationDescriptor;
 import org.jspecify.annotations.Nullable;
 import org.junit.platform.engine.ConfigurationParameters;
 import org.junit.platform.engine.EngineDiscoveryRequest;
@@ -41,22 +45,21 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.buildSelectorPredicate;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.collectSpecificationClasses;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.executionSpecs;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.hasNodeSelector;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.isBroadSelectorRequest;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.matchesModule;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.matchesPackageNameFilters;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.mergePlans;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.passesClassFilters;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.serviceLoaderSpecifications;
-import static io.github.pickleflow.runner.junit5.DiscoverySelectors.specificationSelectors;
-import static io.github.pickleflow.runner.junit5.EngineDescriptors.toEngineDescriptor;
-import static io.github.pickleflow.runner.junit5.EngineDescriptors.toJUnitResult;
-import static io.github.pickleflow.runner.junit5.EngineDescriptors.toPrebuiltEngineDescriptor;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.buildSelectorPredicate;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.collectSpecificationClasses;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.executionSpecs;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.hasNodeSelector;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.isBroadSelectorRequest;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.matchesModule;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.matchesPackageNameFilters;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.mergePlans;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.passesClassFilters;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.serviceLoaderSpecifications;
+import static io.github.pickleflow.runner.junit5.internal.DiscoverySelectors.specificationSelectors;
+import static io.github.pickleflow.runner.junit5.internal.EngineDescriptors.toEngineDescriptor;
+import static io.github.pickleflow.runner.junit5.internal.EngineDescriptors.toJUnitResult;
+import static io.github.pickleflow.runner.junit5.internal.EngineDescriptors.toPrebuiltEngineDescriptor;
 
 /**
  * JUnit Platform {@link TestEngine} discovering and executing PickleFlow {@link ExecutableSpecification}s.
@@ -70,9 +73,6 @@ public final class PickleFlowTestEngine implements TestEngine {
 
     /** JUnit Platform engine id ({@value}). */
     public static final String ENGINE_ID = "pickleflow";
-
-    /** The {@code :line@scenario#duplicate} suffix of a node id. */
-    static final Pattern ID_SUFFIX = Pattern.compile(":\\d+(?:@\\d+)?(?:#\\d+)?$");
 
     /** Creates a new PickleFlow JUnit Platform test engine. */
     public PickleFlowTestEngine() {}
@@ -271,7 +271,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
     }
 
-    static Launcher resolveLauncher(PickleFlowEngineDescriptor engineDescriptor,
+    private static Launcher resolveLauncher(PickleFlowEngineDescriptor engineDescriptor,
                                             Set<String> activeTestNodeIds,
                                             EventListener eventListener) {
         Launcher prebuilt = engineDescriptor.prebuiltLauncher();
@@ -335,7 +335,7 @@ public final class PickleFlowTestEngine implements TestEngine {
         }
     }
 
-    static List<PickleFlowSpecificationDescriptor> specificationDescriptors(TestDescriptor root) {
+    private static List<PickleFlowSpecificationDescriptor> specificationDescriptors(TestDescriptor root) {
         List<PickleFlowSpecificationDescriptor> specs = new ArrayList<>();
         for (TestDescriptor child : root.getChildren()) {
             if (child instanceof PickleFlowSpecificationDescriptor specDescriptor) {
@@ -357,23 +357,4 @@ public final class PickleFlowTestEngine implements TestEngine {
         ClassLoader context = Thread.currentThread().getContextClassLoader();
         return context != null ? context : PickleFlowTestEngine.class.getClassLoader();
     }
-
-    /** Listener delegating events to the active JUnit execution listener once {@link #execute} starts. */
-    static final class DelegatingListener implements EventListener {
-
-        private final AtomicReference<@Nullable EventListener> delegate = new AtomicReference<>();
-
-        void setDelegate(@Nullable EventListener delegate) {
-            this.delegate.set(delegate);
-        }
-
-        @Override
-        public void on(Event event) {
-            EventListener current = delegate.get();
-            if (current != null) {
-                current.on(event);
-            }
-        }
-    }
-
 }

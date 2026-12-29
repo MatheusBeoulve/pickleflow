@@ -28,13 +28,16 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.FORMAT;
-import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.KEYWORDS;
 import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.MAX_DEPTH;
 import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.MAX_ENTRIES;
 import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.MAX_TEXT;
 import static io.github.pickleflow.gherkin.model.vocabulary.Vocabularies.MAX_VALUES;
 
 final class VocabularyReader {
+
+    /** The keyword kinds, in the order a vocabulary writes them. */
+    static final List<String> KEYWORDS = List.of("feature", "rule", "background", "scenario", "scenarioOutline",
+            "examples", "given", "when", "then", "and", "but");
 
     /** Leaves out the entry being read; its problem is already reported. */
     private static final class Skip extends RuntimeException {

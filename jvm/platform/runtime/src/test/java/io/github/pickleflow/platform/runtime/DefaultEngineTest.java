@@ -30,6 +30,7 @@ import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Started;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.api.Value;
+import io.github.pickleflow.platform.runtime.internal.ConstraintPool;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;

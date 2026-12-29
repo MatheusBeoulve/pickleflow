@@ -34,6 +34,7 @@ import io.github.pickleflow.platform.runtime.Launcher;
 import io.github.pickleflow.runner.ConfigurationProvider;
 import io.github.pickleflow.runner.ObjectContainerProvider;
 import io.github.pickleflow.runner.PickleFlowRuntime;
+import io.github.pickleflow.runner.junit5.internal.DelegatingListener;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -137,7 +138,7 @@ class PickleFlowTestEngineTest {
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passed, retried, rule));
 
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .listener(delegating)
@@ -197,7 +198,7 @@ class PickleFlowTestEngineTest {
                 0, OnChildFailure.CONTINUE, List.of(new Policy("skip all", Map.of(), skipAll)), List.of(), List.of(),
                 List.of(childInSkippedContainer));
 
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(activeFeature, skippedFeature))
                 .listener(delegating)
@@ -231,7 +232,7 @@ class PickleFlowTestEngineTest {
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(passing));
 
-        PickleFlowTestEngine.DelegatingListener delegatingAround = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegatingAround = new DelegatingListener();
         Launcher failingAroundLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .around(new Around("boom", Around.Kind.AROUND, execution -> {
                     throw new IllegalStateException("run-around-boom");
@@ -250,7 +251,7 @@ class PickleFlowTestEngineTest {
         assertThat(aroundRecorded.results.get("PickleFlow").getThrowable())
                 .hasValueSatisfying(t -> assertThat(t).hasMessage("run-around-boom"));
 
-        PickleFlowTestEngine.DelegatingListener delegatingClose = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegatingClose = new DelegatingListener();
         ObjectContainer failingCloseContainer = new ObjectContainer() {
             @Override
             public void addClass(Class<?> glueClass) {}
@@ -637,7 +638,7 @@ class PickleFlowTestEngineTest {
         assertThat(plainRecorded.results.get("Plain").getStatus()).isEqualTo(TestExecutionResult.Status.SUCCESSFUL);
 
         // Empty prebuilt launcher produces plain EngineDescriptor
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Launcher emptyLauncher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .build();
         TestDescriptor emptyRoot = PickleFlowTestEngine.discover(rootId, emptyLauncher, delegating);
@@ -690,11 +691,11 @@ class PickleFlowTestEngineTest {
 
         // nothing planned: discovery drops the launcher, so it releases it
         PickleFlowTestEngine.discover(rootId, Launcher.builder(new DefaultEngine(), counting).build(),
-                new PickleFlowTestEngine.DelegatingListener());
+                new DelegatingListener());
         assertThat(runCloses).hasValue(1);
 
         // planned, then filtered out after discovery: execution has nothing to run, so it releases it
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Leaf feature = new Leaf(
                 new Descriptor("checkout.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature",
                         null, Location.UNKNOWN, List.of()),
@@ -863,7 +864,7 @@ class PickleFlowTestEngineTest {
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.STOP, List.of(retrying), List.of(), List.of(), List.of(retried));
 
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .listener(delegating)
@@ -894,7 +895,7 @@ class PickleFlowTestEngineTest {
                 new Descriptor("f.feature:1", Descriptor.Kind.FEATURE, "Checkout", "feature", null,
                         Location.UNKNOWN, List.of()),
                 0, OnChildFailure.CONTINUE, List.of(), List.of(), List.of(), List.of(failed));
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .listener(delegating)
@@ -930,7 +931,7 @@ class PickleFlowTestEngineTest {
         Launcher launcher = Launcher.builder(new DefaultEngine(), new TestContainer())
                 .features(List.of(feature))
                 .build();
-        PickleFlowTestEngine.DelegatingListener delegating = new PickleFlowTestEngine.DelegatingListener();
+        DelegatingListener delegating = new DelegatingListener();
 
         TestDescriptor root = PickleFlowTestEngine.discover(
                 UniqueId.forEngine(PickleFlowTestEngine.ENGINE_ID), launcher, delegating);

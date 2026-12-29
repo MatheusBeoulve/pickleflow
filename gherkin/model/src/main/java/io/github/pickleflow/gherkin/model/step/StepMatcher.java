@@ -364,9 +364,6 @@ public final class StepMatcher {
         }
     }
 
-    /** How many letters and digits a step expression's literal text needs for its near misses to count. */
-    static final int NEAR_MISS_LITERAL = 3;
-
     /** How many characters matching one step against one definition may read. */
     public static final int MATCH_BUDGET = 1_000_000;
 
@@ -589,7 +586,7 @@ public final class StepMatcher {
      * parameter types do not accept, for telling why a step that {@linkplain #resolve resolves} to no definition does
      * not: those rejecting the fewest values, in declaration order. Under any keyword, as a step runs with a definition
      * for another keyword too; a regular expression is never a near miss, as nothing tells its parameters from its
-     * text, nor a step expression with fewer than {@value #NEAR_MISS_LITERAL} letters and digits outside its
+     * text, nor a step expression with fewer than {@value StepCompiler#NEAR_MISS_LITERAL} letters and digits outside its
      * parameters, which would nearly match most steps. Outline placeholders are accepted.
      *
      * @param stepText       step text after the keyword and separating space

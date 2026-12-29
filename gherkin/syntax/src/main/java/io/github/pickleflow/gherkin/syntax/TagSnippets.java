@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-import static io.github.pickleflow.gherkin.syntax.TagCompletions.MAX_SNIPPET_DEPTH;
 import static io.github.pickleflow.gherkin.syntax.TagLookups.findAttribute;
 
 /**
@@ -20,6 +19,9 @@ import static io.github.pickleflow.gherkin.syntax.TagLookups.findAttribute;
  * default, and a nested tag's own in turn, to a bounded depth.
  */
 final class TagSnippets {
+
+    /** How deep a nested object's required attributes are written out when inserting. */
+    private static final int MAX_SNIPPET_DEPTH = 4;
 
     private TagSnippets() {}
 

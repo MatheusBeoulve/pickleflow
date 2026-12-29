@@ -116,6 +116,39 @@ class VerifyModuleBoundariesTaskTest {
     }
 
     @Test
+    fun `a module keeps its internal packages unexported`(@TempDir tempDir: Path) {
+        val moduleInfo = tempDir.resolve("module-info.java")
+        Files.writeString(
+            moduleInfo,
+            """
+            /** Exports its API; exports io.github.pickleflow.platform.runtime.internal stays out, as here. */
+            module io.github.pickleflow.platform.runtime {
+                exports io.github.pickleflow.platform.runtime;
+                exports io.github.pickleflow.platform.runtime.internals;
+            }
+            """.trimIndent()
+        )
+        createTask(tempDir, "jvm/platform/runtime", moduleInfo = moduleInfo).verify()
+
+        Files.writeString(
+            moduleInfo,
+            """
+            module io.github.pickleflow.platform.runtime {
+                exports io.github.pickleflow.platform.runtime;
+                exports io.github.pickleflow.platform.runtime.internal;
+                exports io.github.pickleflow.platform.runtime.internal.tree to io.github.pickleflow.indexer;
+            }
+            """.trimIndent()
+        )
+        val message = assertThrows(GradleException::class.java) {
+            createTask(tempDir, "jvm/platform/runtime", moduleInfo = moduleInfo).verify()
+        }.message!!
+        assertTrue(message.contains("must not export its internal package 'io.github.pickleflow.platform.runtime.internal'"))
+        assertTrue(message.contains("internal package 'io.github.pickleflow.platform.runtime.internal.tree'"))
+        assertFalse(message.contains("'io.github.pickleflow.platform.runtime' in"))
+    }
+
+    @Test
     fun `libraries build on contracts and libraries`(@TempDir tempDir: Path) {
         createTask(
             tempDir,

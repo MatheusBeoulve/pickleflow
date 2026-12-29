@@ -8,20 +8,16 @@ import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
-import jakarta.inject.Singleton;
+import io.github.pickleflow.starter.springboot.test.internal.SpringTestLifetime;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.context.annotation.Scope;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.env.Environment;
-import org.springframework.stereotype.Component;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestContextManager;
 
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -71,30 +67,6 @@ public final class SpringTestConfigurer implements ContextConfigurer {
     private static final AutoCloseable RELEASE_AT_RUN_END = SpringTestConfigurer::clearCache;
     private static final Object CONTEXT_LOCK = new Object();
     /** The bean overrides Spring reads from a test class alone. */
-    private static final Set<String> BEAN_OVERRIDES = Set.of(
-            "org.springframework.test.context.bean.override.mockito.MockitoBean",
-            "org.springframework.test.context.bean.override.mockito.MockitoSpyBean",
-            "org.springframework.test.context.bean.override.convention.TestBean",
-            "org.springframework.boot.test.mock.mockito.MockBean",
-            "org.springframework.boot.test.mock.mockito.SpyBean");
-    /** Cached bean-override lookup per glue class: {@code @Annotation:fieldName}, or empty when none is declared. */
-    static final ClassValue<String> BEAN_OVERRIDE_DECLARED = new ClassValue<>() {
-        @Override
-        protected String computeValue(Class<?> glueType) {
-            for (Class<?> current = glueType; current != null && current != Object.class;
-                 current = current.getSuperclass()) {
-                for (Field field : current.getDeclaredFields()) {
-                    for (Annotation annotation : field.getAnnotations()) {
-                        if (BEAN_OVERRIDES.contains(annotation.annotationType().getName())) {
-                            return "@" + annotation.annotationType().getSimpleName() + " on "
-                                    + glueType.getName() + "." + field.getName();
-                        }
-                    }
-                }
-            }
-            return "";
-        }
-    };
     // Spring Boot's bootstrapper records the configuration it finds in AOT test attributes the JVM shares, which
     // refuse a second write: two managers of one class built at once would both write
     private static final Object BOOTSTRAP_LOCK = new Object();
@@ -266,9 +238,8 @@ public final class SpringTestConfigurer implements ContextConfigurer {
             Lifetime rootFallback = unwrapRootFallback(original);
             Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
             springDelegate = container.open(scopeName);
-            scoped = new SpringTestLifetime(
-                    context, scopedConfig, springDelegate, rootFallback, original, null, testClass, scopeName,
-                    manager, lease);
+            scoped = new SpringTestLifetime(context, scopedConfig, springDelegate, rootFallback, original, testClass,
+                    scopeName, manager, () -> releaseLease(lease, manager));
             scope.runIn(scoped);
             scoped.startTest(scope);
         } catch (RuntimeException | Error e) {
@@ -299,10 +270,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
     }
 
     private static Lifetime unwrapRootFallback(Lifetime original) {
-        if (original instanceof SpringTestLifetime springParent) {
-            return springParent.rootFallback;
-        }
-        return original;
+        return SpringTestLifetime.rootFallbackOf(original);
     }
 
     private ConfigurableApplicationContext acquireContext(TestContextManager manager, Lifetime original) {
@@ -351,7 +319,7 @@ public final class SpringTestConfigurer implements ContextConfigurer {
         }
     }
 
-    static void releaseLease(ContextLease lease, TestContextManager manager) {
+    private static void releaseLease(ContextLease lease, TestContextManager manager) {
         TestContextManager dirtyMgr;
         synchronized (CONTEXT_LOCK) {
             lease.activeCount--;
@@ -398,15 +366,8 @@ public final class SpringTestConfigurer implements ContextConfigurer {
         return testClass;
     }
 
-    static boolean looksLikeSpringBean(Class<?> type) {
-        // a constructor's @Value is no sign: glue takes one, as a bean does
-        return AnnotatedElementUtils.hasAnnotation(type, Component.class)
-                || AnnotatedElementUtils.hasAnnotation(type, Scope.class)
-                || type.isAnnotationPresent(Singleton.class);
-    }
-
     /** Reference-counted lease coordinating deferred context dirtying across parallel scopes. */
-    static final class ContextLease {
+    private static final class ContextLease {
         private final ConfigurableApplicationContext context;
         private final DirtiesContext.HierarchyMode hierarchyMode;
         private int activeCount;

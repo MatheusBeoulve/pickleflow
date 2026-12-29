@@ -8,10 +8,11 @@ import org.jspecify.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 
-import static io.github.pickleflow.gherkin.syntax.TagCompletions.MAX_DETAIL_LENGTH;
-
 /** How completions and hovers describe a tag: its signature, its documentation, and those of its attributes. */
 final class TagDescriptions {
+
+    /** How long a description may be to stand in for a tag's detail. */
+    private static final int MAX_DETAIL_LENGTH = 48;
 
     private TagDescriptions() {}
 

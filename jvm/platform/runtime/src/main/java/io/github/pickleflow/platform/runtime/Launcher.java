@@ -30,6 +30,7 @@ import io.github.pickleflow.platform.api.PendingException;
 import io.github.pickleflow.platform.api.Result;
 import io.github.pickleflow.platform.api.Status;
 import io.github.pickleflow.platform.api.TagDefinition;
+import io.github.pickleflow.platform.runtime.internal.FeatureReader;
 import io.github.pickleflow.platform.tree.BuildProblem;
 import io.github.pickleflow.platform.tree.TreeBuilder;
 import org.jspecify.annotations.Nullable;

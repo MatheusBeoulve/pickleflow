@@ -1,31 +1,24 @@
 package io.github.pickleflow.injection.micronaut;
 
+import io.github.pickleflow.injection.api.Lifetime;
+import io.github.pickleflow.injection.api.ObjectContainer;
+import io.github.pickleflow.injection.micronaut.internal.GlueEvents;
+import io.github.pickleflow.injection.micronaut.internal.MicronautContainer;
+import io.github.pickleflow.injection.micronaut.internal.MicronautLifetime;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.BeanContext;
 import io.micronaut.context.event.ApplicationEventListener;
 import io.micronaut.context.event.BeanCreatedEvent;
 import io.micronaut.context.event.BeanCreatedEventListener;
 import io.micronaut.context.scope.BeanCreationContext;
-import io.micronaut.context.scope.CreatedBean;
 import io.micronaut.context.scope.CustomScope;
 import io.micronaut.inject.BeanDefinition;
 import io.micronaut.inject.BeanIdentifier;
-import io.micronaut.inject.ExecutableMethod;
-import io.github.pickleflow.injection.api.Lifetime;
-import io.github.pickleflow.injection.api.ObjectContainer;
 import jakarta.inject.Singleton;
-import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.Annotation;
-import java.lang.reflect.Modifier;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * {@link ObjectContainer} backed by a Micronaut {@link ApplicationContext}.
@@ -40,17 +33,7 @@ import java.util.Set;
  */
 public final class MicronautObjectContainer implements ObjectContainer {
 
-    private static final Set<String> KNOWN_SCOPES = Set.of("run", "feature", "rule", "scenario");
-    static final ThreadLocal<@Nullable MicronautLifetime> ACTIVE_LIFETIME = new ThreadLocal<>();
-    static final ThreadLocal<Set<Class<?>>> CREATING_DYNAMIC = ThreadLocal.withInitial(HashSet::new);
-
-    final ApplicationContext context;
-    final boolean closeContextOnRunClose;
-    final Map<Class<?>, Object> rootInstances = new LinkedHashMap<>();
-    private final Set<Class<?>> dynamicGlueClasses = new LinkedHashSet<>();
-    final Object lock = new Object();
-    volatile boolean hasRootInstances;
-    private volatile boolean opened;
+    private final MicronautContainer container;
 
     /**
      * Wraps an existing running {@link ApplicationContext} without closing it when the run finishes.
@@ -68,8 +51,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
      * @param closeContextOnRunClose whether closing the {@code run} lifetime also closes {@code context}
      */
     public MicronautObjectContainer(ApplicationContext context, boolean closeContextOnRunClose) {
-        this.context = Objects.requireNonNull(context, "context");
-        this.closeContextOnRunClose = closeContextOnRunClose;
+        this.container = new MicronautContainer(context, closeContextOnRunClose);
     }
 
     /**
@@ -90,135 +72,17 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
     @Override
     public void addClass(Class<?> glueClass) {
-        Objects.requireNonNull(glueClass, "glueClass");
-        synchronized (lock) {
-            requireNotOpened();
-            if (glueClass.isInterface() || Modifier.isAbstract(glueClass.getModifiers())) {
-                throw new IllegalArgumentException("Glue class must be concrete: " + glueClass.getName());
-            }
-            if (glueClass.getDeclaredConstructors().length == 0) {
-                throw new IllegalArgumentException("Glue class has no constructor: " + glueClass.getName());
-            }
-            if (hasExactBeanDefinition(glueClass)) {
-                return;
-            }
-            dynamicGlueClasses.add(glueClass);
-        }
+        container.addClass(glueClass);
     }
 
     @Override
     public <T> void addInstance(Class<T> type, T instance) {
-        Objects.requireNonNull(type, "type");
-        Objects.requireNonNull(instance, "instance");
-        synchronized (lock) {
-            requireNotOpened();
-            rootInstances.put(type, instance);
-            hasRootInstances = true;
-        }
+        container.addInstance(type, instance);
     }
 
     @Override
     public Lifetime open(String scope) {
-        String valid = validateScope(scope);
-        synchronized (lock) {
-            opened = true;
-        }
-        return new MicronautLifetime(this, null, valid);
-    }
-
-    private boolean hasExactBeanDefinition(Class<?> glueClass) {
-        for (BeanDefinition<?> definition : context.getBeanDefinitions(glueClass)) {
-            if (glueClass.equals(definition.getBeanType())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * The bean definition {@code type} itself declares when it has no scope: Micronaut makes one for each injection,
-     * as it does for a class whose only annotation is {@code @Inject} on its constructor, so its glue lives in the
-     * lifetime that resolves it instead. A factory's product, or a bean of an explicit scope, is the context's.
-     */
-    <T> @Nullable BeanDefinition<T> unscopedClassDefinition(Class<T> type) {
-        BeanDefinition<T> found = null;
-        for (BeanDefinition<T> definition : context.getBeanDefinitions(type)) {
-            if (type.equals(definition.getBeanType())) {
-                if (found != null) {
-                    return null;
-                }
-                found = definition;
-            }
-        }
-        if (found == null || found.isSingleton() || found.getScope().isPresent()
-                || !found.getDeclaringType().map(type::equals).orElse(true)) {
-            return null;
-        }
-        return found;
-    }
-
-    <T> Optional<T> findSingleton(Class<T> type) {
-        BeanDefinition<T> selected = null;
-        boolean ambiguous = false;
-        BeanDefinition<T> primary = null;
-        for (BeanDefinition<T> def : context.getBeanDefinitions(type)) {
-            if (!def.isSingleton()) {
-                continue;
-            }
-            if (selected == null) {
-                selected = def;
-            } else {
-                ambiguous = true;
-            }
-            if (def.isPrimary()) {
-                if (primary != null) {
-                    throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
-                }
-                primary = def;
-            }
-        }
-        if (selected == null) {
-            return Optional.empty();
-        }
-        if (ambiguous) {
-            if (primary == null) {
-                throw new IllegalStateException("Multiple Micronaut singleton beans match " + type.getName());
-            }
-            selected = primary;
-        }
-        return Optional.of(context.getBean(selected));
-    }
-
-    @Nullable Class<?> findDynamicGlueClass(Class<?> wanted) {
-        synchronized (lock) {
-            if (dynamicGlueClasses.contains(wanted)) {
-                return wanted;
-            }
-            Class<?> found = null;
-            for (Class<?> candidate : dynamicGlueClasses) {
-                if (wanted.isAssignableFrom(candidate)) {
-                    if (found != null) {
-                        throw new IllegalStateException("Multiple glue classes match " + wanted.getName());
-                    }
-                    found = candidate;
-                }
-            }
-            return found;
-        }
-    }
-
-    private void requireNotOpened() {
-        if (opened) {
-            throw new IllegalStateException("Cannot modify container after a lifetime has been opened");
-        }
-    }
-
-    static String validateScope(String scope) {
-        Objects.requireNonNull(scope, "scope");
-        if (!KNOWN_SCOPES.contains(scope)) {
-            throw new IllegalArgumentException("Unknown scope '" + scope + "'");
-        }
-        return scope;
+        return container.open(scope);
     }
 
     /**
@@ -231,18 +95,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
      * @throws IllegalArgumentException when {@code lifetime} is not one a {@link MicronautObjectContainer} opened
      */
     public static void listen(Lifetime lifetime, Object glue) {
-        Objects.requireNonNull(glue, "glue");
-        if (!(lifetime instanceof MicronautLifetime micronaut)) {
-            throw new IllegalArgumentException("Not a lifetime of a MicronautObjectContainer: " + lifetime);
-        }
-        if (!GlueEvents.listens(glue.getClass())) {
-            return;
-        }
-        synchronized (micronaut.stateLock) {
-            micronaut.requireOpen();
-            micronaut.listening.add(glue);
-            micronaut.hasListeners = true;
-        }
+        MicronautLifetime.listen(lifetime, glue);
     }
 
     /**
@@ -257,21 +110,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         @Override
         public void onApplicationEvent(Object event) {
-            for (MicronautLifetime lifetime = ACTIVE_LIFETIME.get(); lifetime != null; lifetime = lifetime.parent) {
-                if (!lifetime.hasListeners) {
-                    continue;
-                }
-                List<Object> listeners;
-                synchronized (lifetime.stateLock) {
-                    if (lifetime.listening.isEmpty()) {
-                        continue;
-                    }
-                    listeners = List.copyOf(lifetime.listening);
-                }
-                for (Object glue : listeners) {
-                    GlueEvents.deliver(glue, event);
-                }
-            }
+            MicronautLifetime.dispatch(event);
         }
     }
 
@@ -295,21 +134,7 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         @Override
         public ApplicationEventListener onCreated(BeanCreatedEvent<ApplicationEventListener> event) {
-            for (ExecutableMethod<?, ?> method : event.getBeanDefinition().getExecutableMethods()) {
-                Optional<Class> adapted = method.classValue(GlueEvents.ADAPTER, "adaptedBean");
-                if (adapted.isPresent() && isUnscopedGlue(adapted.get())) {
-                    return GlueEvents.SILENT;
-                }
-            }
-            return event.getBean();
-        }
-
-        private boolean isUnscopedGlue(Class<?> type) {
-            if (!GlueEvents.isGlue(type)) {
-                return false;
-            }
-            Optional<? extends BeanDefinition<?>> definition = context.findBeanDefinition(type);
-            return definition.isPresent() && !definition.get().isSingleton() && definition.get().getScope().isEmpty();
+            return GlueEvents.silenceUnscopedGlue(event, context);
         }
     }
 
@@ -330,36 +155,12 @@ public final class MicronautObjectContainer implements ObjectContainer {
 
         @Override
         public <T> T getOrCreate(BeanCreationContext<T> creationContext) {
-            MicronautLifetime active = ACTIVE_LIFETIME.get();
-            if (active == null) {
-                throw new IllegalStateException(
-                        "No active PickleFlow lifetime for Micronaut scope '" + targetScope + "'");
-            }
-            MicronautLifetime target = active.findTarget(targetScope);
-            if (target == null) {
-                throw new IllegalStateException(
-                        "Scope '" + targetScope + "' is not active in lifetime '" + active.scope + "'");
-            }
-            return target.getOrCreateScopedBean(targetScope, creationContext);
+            return MicronautLifetime.getOrCreate(targetScope, creationContext);
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         public <T> Optional<T> remove(BeanIdentifier identifier) {
-            MicronautLifetime active = ACTIVE_LIFETIME.get();
-            if (active == null) {
-                return Optional.empty();
-            }
-            MicronautLifetime target = active.findTarget(targetScope);
-            if (target == null) {
-                return Optional.empty();
-            }
-            CreatedBean<?> removed = target.removeScopedBean(targetScope, identifier);
-            if (removed == null) {
-                return Optional.empty();
-            }
-            removed.close();
-            return Optional.of((T) removed.bean());
+            return MicronautLifetime.remove(targetScope, identifier);
         }
     }
 

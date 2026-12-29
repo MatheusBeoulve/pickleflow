@@ -8,17 +8,12 @@ import io.github.pickleflow.platform.api.ConfigurationScope;
 import io.github.pickleflow.platform.api.Configurer;
 import io.github.pickleflow.platform.api.ContextConfigurer;
 import io.github.pickleflow.runner.ScopedLifetimeSupport;
+import io.github.pickleflow.starter.micronaut.internal.MicronautScopedLifetime;
 import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.ApplicationContextBuilder;
-import io.micronaut.context.annotation.Bean;
-import io.micronaut.context.annotation.Value;
 import io.micronaut.context.env.PropertySource;
-import jakarta.inject.Inject;
-import jakarta.inject.Scope;
 import org.jspecify.annotations.Nullable;
 
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -170,9 +165,9 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
             Configuration scopedConfig = buildScopedConfiguration(context, rootFallback);
             MicronautObjectContainer container = new MicronautObjectContainer(context, false);
             micronautDelegate = container.open(scopeName);
-            scoped = new MicronautScopedLifetime(
-                    context, scopedConfig, micronautDelegate, rootFallback, original, null, scopeName, lease,
-                    binding != null ? binding.release() : null, binding != null ? binding.checkType() : null);
+            AutoCloseable release = lease != null ? () -> releaseLease(lease) : Objects.requireNonNull(binding).release();
+            scoped = new MicronautScopedLifetime(context, scopedConfig, micronautDelegate, rootFallback, original,
+                    scopeName, release, binding != null ? binding.checkType() : null);
             scope.runIn(scoped);
             return scoped;
         } catch (RuntimeException | Error e) {
@@ -210,10 +205,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
     }
 
     private static Lifetime unwrapRootFallback(Lifetime original) {
-        if (original instanceof MicronautScopedLifetime micronautParent) {
-            return micronautParent.rootFallback;
-        }
-        return original;
+        return MicronautScopedLifetime.rootFallbackOf(original);
     }
 
     private ContextLease acquireLease(ClassLoader loader) {
@@ -334,7 +326,7 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         return context;
     }
 
-    static void releaseLease(ContextLease lease) {
+    private static void releaseLease(ContextLease lease) {
         boolean closeNow;
         synchronized (CACHE_LOCK) {
             lease.activeCount--;
@@ -370,28 +362,10 @@ public final class MicronautContextConfigurer implements ContextConfigurer {
         }
     }
 
-    static boolean looksLikeMicronautBean(Class<?> type) {
-        for (Annotation annotation : type.getAnnotations()) {
-            Class<? extends Annotation> annType = annotation.annotationType();
-            if (annType == Bean.class || annType == Scope.class
-                    || annType.isAnnotationPresent(Bean.class)
-                    || annType.isAnnotationPresent(Scope.class)) {
-                return true;
-            }
-        }
-        // a constructor's @Value is no sign: glue takes one, as a bean does
-        for (Field field : type.getDeclaredFields()) {
-            if (field.isAnnotationPresent(Value.class) || field.isAnnotationPresent(Inject.class)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     private record ContextKey(List<String> environments, Map<String, String> properties,
                               boolean deduceEnvironment, int customizerIdentity) {}
 
-    static final class ContextLease {
+    private static final class ContextLease {
         private final @Nullable ContextKey cacheKey;
         private final ApplicationContext context;
         private int activeCount;

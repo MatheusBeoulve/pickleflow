@@ -98,6 +98,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         if (layer !in UNCHECKED_LAYERS) {
             verifyHost(dir, violations)
         }
+        verifyInternalPackagesUnexported(dir, violations)
 
         if (violations.isNotEmpty()) {
             val details = violations.joinToString(separator = "\n  - ", prefix = "  - ")
@@ -140,6 +141,18 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         }
     }
 
+    /** A package named `internal` is how its module works, not what it offers: module-info.java never exports it. */
+    private fun verifyInternalPackagesUnexported(dir: String, violations: MutableList<String>) {
+        moduleInfoFiles.files.forEach { file ->
+            val stripped = stripComments(file.readText(Charsets.UTF_8))
+            EXPORTS_DIRECTIVE.findAll(stripped).map { it.groupValues[1] }
+                .filter { pkg -> pkg.split('.').contains("internal") }
+                .forEach { pkg ->
+                    violations.add("Module '$dir' must not export its internal package '$pkg' in module-info.java")
+                }
+        }
+    }
+
     /** A module knowing no host language may not depend on one that does; hosts never depend on each other. */
     private fun verifyHost(dir: String, violations: MutableList<String>) {
         val host = hostOf(dir)
@@ -179,6 +192,7 @@ abstract class VerifyModuleBoundariesTask : DefaultTask() {
         private val BLOCK_COMMENT = Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
         private val LINE_COMMENT = Regex("//[^\\r\\n]*")
         private val PROVIDES_DIRECTIVE = Regex("\\bprovides\\s+")
+        private val EXPORTS_DIRECTIVE = Regex("\\bexports\\s+([\\w.]+)")
 
         /**
          * The configurations declaring the dependencies of every source set besides `main`, such as `test`,

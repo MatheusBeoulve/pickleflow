@@ -15,9 +15,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import static io.github.pickleflow.gherkin.syntax.TagCompletions.isClosed;
-import static io.github.pickleflow.gherkin.syntax.TagCompletions.isValueToken;
-
 /**
  * Reads what a tag completion completes: the tag type an attribute or value belongs to, the element the tag is on,
  * the tags already in effect there and how often each is used, and what the cursor follows.
@@ -260,5 +257,19 @@ final class TagLookups {
 
     static boolean hasParenAfter(String text, int offset) {
         return nextNonBlank(text, offset) == '(';
+    }
+
+    /** Whether a token is a value: a string, a number or a word. */
+    static boolean isValueToken(TokenKind kind) {
+        return kind == TokenKind.STRING || kind == TokenKind.NUMBER || kind == TokenKind.WORD;
+    }
+
+    /** Whether a string token has its closing quote; every other token is whole. */
+    static boolean isClosed(SyntaxToken token) {
+        if (token.kind() != TokenKind.STRING) {
+            return true;
+        }
+        String text = token.text();
+        return text.length() >= 2 && text.charAt(text.length() - 1) == text.charAt(0);
     }
 }

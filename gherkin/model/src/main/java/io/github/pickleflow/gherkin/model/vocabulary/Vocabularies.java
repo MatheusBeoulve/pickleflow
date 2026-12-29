@@ -52,9 +52,6 @@ public final class Vocabularies {
     /** How many values, of every kind and depth, vocabulary data may hold in all. */
     public static final int MAX_VALUES = 1_000_000;
 
-    static final List<String> KEYWORDS = List.of("feature", "rule", "background", "scenario", "scenarioOutline",
-            "examples", "given", "when", "then", "and", "but");
-
     private Vocabularies() {}
 
     /**
@@ -120,8 +117,8 @@ public final class Vocabularies {
                 dialect.examplesKeywords(), dialect.givenKeywords(), dialect.whenKeywords(), dialect.thenKeywords(),
                 dialect.andKeywords(), dialect.butKeywords());
         Map<String, Object> byKind = new LinkedHashMap<>();
-        for (int i = 0; i < KEYWORDS.size(); i++) {
-            byKind.put(KEYWORDS.get(i), keywords.get(i));
+        for (int i = 0; i < VocabularyReader.KEYWORDS.size(); i++) {
+            byKind.put(VocabularyReader.KEYWORDS.get(i), keywords.get(i));
         }
         data.put("keywords", byKind);
         return data;

@@ -57,8 +57,8 @@ public record BuildProblem(Kind kind, String code, String path, int line, int co
      * @param lists   its list arguments
      * @return the problem, coded as Gherkin codes it
      */
-    static BuildProblem of(Kind kind, Problem problem, String path, int line, String message,
-                           Map<String, String> texts, Map<String, List<String>> lists) {
+    public static BuildProblem of(Kind kind, Problem problem, String path, int line, String message,
+                                  Map<String, String> texts, Map<String, List<String>> lists) {
         // as a Diagnostic does, so a run's arguments are the ones the catalog documents
         for (String name : texts.keySet()) {
             declared(problem, name, false);
@@ -85,7 +85,7 @@ public record BuildProblem(Kind kind, String code, String path, int line, int co
      * @param message what is wrong
      * @return the problem, with no arguments but its message
      */
-    static BuildProblem of(Kind kind, JvmProblem problem, String path, int line, String message) {
+    public static BuildProblem of(Kind kind, JvmProblem problem, String path, int line, String message) {
         return new BuildProblem(kind, problem.code(), path, line, 0, message, Map.of(), Map.of());
     }
 

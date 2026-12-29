@@ -54,11 +54,6 @@ import static io.github.pickleflow.gherkin.syntax.TagSnippets.requiredAttributes
  */
 final class TagCompletions {
 
-    /** How deep a nested object's required attributes are written out when inserting. */
-    static final int MAX_SNIPPET_DEPTH = 4;
-    /** How long a description may be to stand in for a tag's detail. */
-    static final int MAX_DETAIL_LENGTH = 48;
-
     private TagCompletions() {}
 
     static List<Item> completeTag(GherkinLanguage language, SyntaxTree tree, TagContext context, int cursor) {
@@ -400,7 +395,7 @@ final class TagCompletions {
             if (child instanceof SyntaxToken token && token.kind() == TokenKind.EQUALS) {
                 started = true;
             } else if (started && child instanceof SyntaxToken token) {
-                if (isValueToken(token.kind()) && token.offset() != excluded && isClosed(token)) {
+                if (TagLookups.isValueToken(token.kind()) && token.offset() != excluded && TagLookups.isClosed(token)) {
                     values.merge(token.text(), 1, Integer::sum);
                 }
             } else if (started && child instanceof SyntaxNode inner && inner.kind() == NodeKind.LIST) {
@@ -408,19 +403,6 @@ final class TagCompletions {
             }
             // nested objects hold other attributes
         }
-    }
-
-    static boolean isValueToken(TokenKind kind) {
-        return kind == TokenKind.STRING || kind == TokenKind.NUMBER || kind == TokenKind.WORD;
-    }
-
-    /** Whether a string token has its closing quote; every other token is whole. */
-    static boolean isClosed(SyntaxToken token) {
-        if (token.kind() != TokenKind.STRING) {
-            return true;
-        }
-        String text = token.text();
-        return text.length() >= 2 && text.charAt(text.length() - 1) == text.charAt(0);
     }
 
     /** A value as it reads, without quotes or case, so {@code "x"}, {@code 'X'} and {@code x} are one. */
