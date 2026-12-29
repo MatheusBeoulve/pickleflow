@@ -2,25 +2,14 @@ package io.github.pickleflow.indexer;
 
 import io.github.pickleflow.gherkin.dialect.classpath.ClasspathDialects;
 import io.github.pickleflow.gherkin.interchange.InterchangeDiagnostics;
-import io.github.pickleflow.gherkin.model.Feature;
-import io.github.pickleflow.gherkin.model.GherkinException;
 import io.github.pickleflow.gherkin.model.dialect.GherkinDialects;
 import io.github.pickleflow.gherkin.model.step.StepMatcher;
-import io.github.pickleflow.gherkin.model.step.StepType;
-import io.github.pickleflow.gherkin.model.tag.MetaTagViolation;
 import io.github.pickleflow.gherkin.model.tag.TagType;
-import io.github.pickleflow.gherkin.model.tag.TagValues;
 import io.github.pickleflow.gherkin.model.vocabulary.GherkinVocabulary;
 import io.github.pickleflow.gherkin.model.vocabulary.Vocabularies;
-import io.github.pickleflow.gherkin.parser.GherkinParser;
-import io.github.pickleflow.gherkin.syntax.Diagnostic;
-import io.github.pickleflow.gherkin.syntax.GherkinLanguage;
 import io.github.pickleflow.gherkin.syntax.GherkinSyntaxParser;
-import io.github.pickleflow.gherkin.syntax.SyntaxTree;
-import io.github.pickleflow.gherkin.syntax.tag.MetaTagValidator;
 import io.github.pickleflow.glue.model.api.Configurer;
 import io.github.pickleflow.glue.model.api.Converter;
-import io.github.pickleflow.glue.model.api.ConverterKind;
 import io.github.pickleflow.glue.model.api.Glue;
 import io.github.pickleflow.glue.model.api.GlueDialect;
 import io.github.pickleflow.glue.model.api.GlueStep;
@@ -28,50 +17,29 @@ import io.github.pickleflow.glue.model.api.Hook;
 import io.github.pickleflow.glue.model.api.JvmProblem;
 import io.github.pickleflow.glue.model.api.Observer;
 import io.github.pickleflow.glue.model.api.TagDeclaration;
-import io.github.pickleflow.glue.rules.FeaturePaths;
 import io.github.pickleflow.glue.rules.GlueExports;
-import io.github.pickleflow.glue.rules.GlueQueries;
 import io.github.pickleflow.glue.rules.GlueReader;
 import io.github.pickleflow.glue.rules.JvmProblems;
-import io.github.pickleflow.glue.rules.Reaches;
 import io.github.pickleflow.indexer.api.FeatureSource;
 import io.github.pickleflow.interchange.catalog.CodeCatalog;
 import io.github.pickleflow.interchange.catalog.CodeCatalogs;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReport;
 import io.github.pickleflow.interchange.diagnostic.DiagnosticReports;
-import io.github.pickleflow.platform.api.Around;
-import io.github.pickleflow.platform.api.AroundDefinition;
 import io.github.pickleflow.platform.api.ExecutableSpecification;
-import io.github.pickleflow.platform.api.Execution;
 import io.github.pickleflow.platform.api.FeatureLocation;
-import io.github.pickleflow.platform.api.Middleware;
-import io.github.pickleflow.platform.api.ParameterTypeDefinition;
-import io.github.pickleflow.platform.api.StepAction;
-import io.github.pickleflow.platform.api.StepDefinition;
-import io.github.pickleflow.platform.api.TagDefinition;
-import io.github.pickleflow.platform.tree.BuildProblem;
-import io.github.pickleflow.platform.tree.TreeBuilder;
 import org.jboss.jandex.AnnotationInstance;
 import org.jboss.jandex.ClassInfo;
 import org.jboss.jandex.CompositeIndex;
 import org.jboss.jandex.DotName;
 import org.jboss.jandex.Index;
-import org.jboss.jandex.IndexReader;
 import org.jboss.jandex.IndexView;
-import org.jboss.jandex.IndexWriter;
-import org.jboss.jandex.Indexer;
 import org.jboss.jandex.MethodInfo;
 import org.jspecify.annotations.Nullable;
 import org.objectweb.asm.ClassTooLargeException;
 import org.objectweb.asm.MethodTooLargeException;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
 import java.io.BufferedWriter;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
 import java.io.OutputStreamWriter;
 import java.io.UncheckedIOException;
 import java.io.Writer;
@@ -92,10 +60,12 @@ import java.util.Objects;
 import java.util.ServiceLoader;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
-import java.util.stream.Stream;
+
+import static io.github.pickleflow.indexer.ClassIndexes.indexLocalClasses;
+import static io.github.pickleflow.indexer.ClassIndexes.loadExternalIndexes;
+import static io.github.pickleflow.indexer.ClassIndexes.writeJandexIndex;
+import static io.github.pickleflow.indexer.ClassIndexes.writeProjectMarker;
+import static io.github.pickleflow.indexer.FeatureChecks.checkFeatures;
 
 /**
  * Polyglot JVM bytecode indexer and specification generator powered by Jandex and ASM.
@@ -133,8 +103,6 @@ public final class PickleFlowIndexer {
     public static final String CATALOGS = "META-INF/pickleflow/catalogs/";
 
     private static final String PRODUCER = "pickleflow-indexer";
-    private static final StepAction NO_STEP = (lifetime, values, argument) -> { };
-    private static final Middleware NO_MIDDLEWARE = Execution::proceed;
 
     /**
      * Configuration for one {@link PickleFlowIndexer#run(Options)} execution.
@@ -447,148 +415,6 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static Index indexLocalClasses(List<Path> classesDirs) {
-        Indexer indexer = new Indexer();
-        for (Path dir : classesDirs) {
-            if (!Files.isDirectory(dir)) {
-                continue;
-            }
-            try (Stream<Path> walk = Files.walk(dir)) {
-                List<Path> classFiles = walk
-                        .filter(p -> Files.isRegularFile(p) && p.getFileName().toString().endsWith(".class"))
-                        .filter(p -> !isGeneratedArtifact(dir, p))
-                        .sorted()
-                        .toList();
-                for (Path file : classFiles) {
-                    try (InputStream in = new BufferedInputStream(Files.newInputStream(file))) {
-                        indexer.index(in);
-                    }
-                }
-            } catch (IOException e) {
-                throw new UncheckedIOException("cannot index classes under " + dir, e);
-            }
-        }
-        return indexer.complete();
-    }
-
-    private static boolean isGeneratedArtifact(Path root, Path classFile) {
-        String name = classFile.getFileName().toString();
-        if (name.endsWith("__PickleFlow.class") || name.endsWith("__Tag.class")) {
-            return true;
-        }
-        String rel = root.relativize(classFile).toString().replace('\\', '/');
-        return rel.startsWith("pickleflow/specification/") || rel.startsWith("pickleflow/index/");
-    }
-
-    private static void writeJandexIndex(GeneratedOutput output, Index index) {
-        Path file = output.file(JANDEX_INDEX);
-        try {
-            Files.createDirectories(file.getParent());
-            try (OutputStream out = new BufferedOutputStream(Files.newOutputStream(file))) {
-                new IndexWriter(out).write(index);
-            }
-        } catch (IOException e) {
-            throw new UncheckedIOException("cannot write " + file, e);
-        }
-    }
-
-    private static void writeProjectMarker(GeneratedOutput output, String project) {
-        writeText(output.file(PROJECT_MARKER), project + "\n");
-    }
-
-    /**
-     * Adds the Jandex indexes of the class path entries to {@code views}. An entry PickleFlow indexed, which carries
-     * its {@value #PROJECT_MARKER}, holds glue the build needs: an index of it that cannot be read is an error, else
-     * its {@code @Glue(LIBRARY)} steps would just be undefined. Another entry's index only helps resolve types, so
-     * that one is a warning.
-     */
-    private static void loadExternalIndexes(List<Path> classpath, List<Path> localDirs, List<IndexView> views,
-                                            Map<DotName, String> externalProjects, List<String> errors,
-                                            List<String> warnings, List<DiagnosticReport.Diagnostic> diagnostics) {
-        Set<Path> localSet = new HashSet<>();
-        for (Path dir : localDirs) {
-            localSet.add(dir.toAbsolutePath().normalize());
-        }
-        for (Path entry : classpath) {
-            Path normalized = entry.toAbsolutePath().normalize();
-            if (localSet.contains(normalized) || !Files.exists(normalized)) {
-                continue;
-            }
-            if (Files.isDirectory(normalized)) {
-                Path idxFile = normalized.resolve(JANDEX_INDEX);
-                if (!Files.isRegularFile(idxFile)) {
-                    continue;
-                }
-                Path marker = normalized.resolve(PROJECT_MARKER);
-                String project = null;
-                try {
-                    project = Files.isRegularFile(marker) ? Files.readString(marker, StandardCharsets.UTF_8).strip()
-                            : null;
-                    Index idx;
-                    try (InputStream in = new BufferedInputStream(Files.newInputStream(idxFile))) {
-                        idx = new IndexReader(in).read();
-                    }
-                    addExternal(views, externalProjects, idx, project);
-                } catch (IOException | RuntimeException e) {
-                    unreadableIndex(normalized, project != null, e, errors, warnings, diagnostics);
-                }
-            } else if (normalized.getFileName().toString().endsWith(".jar")) {
-                boolean pickleflow = false;
-                try (JarFile jar = new JarFile(normalized.toFile())) {
-                    JarEntry entryIdx = jar.getJarEntry(JANDEX_INDEX);
-                    if (entryIdx == null) {
-                        continue;
-                    }
-                    JarEntry marker = jar.getJarEntry(PROJECT_MARKER);
-                    pickleflow = marker != null;
-                    String project = null;
-                    if (marker != null) {
-                        try (InputStream in = jar.getInputStream(marker)) {
-                            project = new String(in.readAllBytes(), StandardCharsets.UTF_8).strip();
-                        }
-                    }
-                    Index idx;
-                    try (InputStream in = new BufferedInputStream(jar.getInputStream(entryIdx))) {
-                        idx = new IndexReader(in).read();
-                    }
-                    addExternal(views, externalProjects, idx, project);
-                } catch (IOException | RuntimeException e) {
-                    unreadableIndex(normalized, pickleflow, e, errors, warnings, diagnostics);
-                }
-            }
-        }
-    }
-
-    private static void addExternal(List<IndexView> views, Map<DotName, String> externalProjects, Index idx,
-                                    @Nullable String project) {
-        views.add(idx);
-        for (ClassInfo info : idx.getKnownClasses()) {
-            externalProjects.putIfAbsent(info.name(), project == null ? "" : project);
-        }
-    }
-
-    private static void unreadableIndex(Path entry, boolean pickleflow, Exception cause, List<String> errors,
-                                        List<String> warnings, List<DiagnosticReport.Diagnostic> diagnostics) {
-        String reason = Objects.requireNonNullElse(cause.getMessage(), cause.getClass().getSimpleName());
-        JvmProblem problem;
-        String message;
-        if (pickleflow) {
-            problem = JvmProblem.LIBRARY_INDEX_UNREADABLE;
-            message = "cannot read " + JANDEX_INDEX + " of the PickleFlow library " + entry + ": " + reason
-                    + ". Its glue is missing from this build: rebuild the library with the PickleFlow version this "
-                    + "build uses";
-            errors.add(message);
-        } else {
-            problem = JvmProblem.CLASSPATH_ENTRY_UNREADABLE;
-            message = "cannot read " + JANDEX_INDEX + " of " + entry + ": " + reason
-                    + ". Its classes are left out of the index";
-            warnings.add(message);
-        }
-        diagnostics.add(new DiagnosticReport.Diagnostic(problem.code(),
-                pickleflow ? DiagnosticReport.Severity.ERROR : DiagnosticReport.Severity.WARNING, message,
-                new DiagnosticReport.Location(entry.toUri().toASCIIString(), null), Map.of(), List.of()));
-    }
-
     /**
      * The specification's bytes, or {@code null} with an error when the features read when compiling are too large
      * for one class to hold.
@@ -642,135 +468,6 @@ public final class PickleFlowIndexer {
         return count;
     }
 
-    private record FileResult(boolean clean, List<String> errors, List<String> warnings,
-                              List<DiagnosticReport.Diagnostic> diagnostics) {}
-
-    private static boolean checkFeatures(List<FeatureFinder.FeatureFile> files, Glue<ClassInfo, MethodInfo> glue,
-                                         String project, GherkinDialects dialects, GherkinVocabulary declared,
-                                         boolean parallel,
-                                         List<String> errors, List<String> warnings,
-                                         List<DiagnosticReport.Diagnostic> diagnostics) {
-        TreeBuilder builder = new TreeBuilder(validationSteps(glue.steps()), parameterTypes(glue),
-                validationArounds(glue), validationTags(glue.tags()));
-        Map<String, GherkinLanguage> languages = new ConcurrentHashMap<>();
-        List<FileResult> results = (parallel && files.size() > 1 ? files.parallelStream() : files.stream())
-                .map(file -> checkOneFile(file, glue, project, dialects, declared, builder, languages))
-                .toList();
-        boolean clean = true;
-        for (FileResult result : results) {
-            clean &= result.clean();
-            errors.addAll(result.errors());
-            warnings.addAll(result.warnings());
-            diagnostics.addAll(result.diagnostics());
-        }
-        return clean;
-    }
-
-    private static FileResult checkOneFile(FeatureFinder.FeatureFile file, Glue<ClassInfo, MethodInfo> glue,
-                                           String project, GherkinDialects dialects, GherkinVocabulary declared,
-                                           TreeBuilder builder, Map<String, GherkinLanguage> languages) {
-        List<String> fileErrors = new ArrayList<>();
-        List<String> fileWarnings = new ArrayList<>();
-        List<DiagnosticReport.Diagnostic> fileDiags = new ArrayList<>();
-        String featurePackage = FeaturePaths.packageOf(file.path());
-        GherkinLanguage language = languages.computeIfAbsent(featurePackage, pkg -> {
-            List<StepType> reaching = glue.steps().stream()
-                    .filter(s -> Reaches.reaches(s.reach(), project, pkg))
-                    .map(GlueStep::stepType)
-                    .toList();
-            return GherkinLanguage.builder()
-                    .vocabulary(GherkinVocabulary.builder()
-                            .dialects(dialects)
-                            .stepTypes(reaching)
-                            .tagTypes(glue.tags().stream().map(TagDeclaration::type).toList())
-                            .replaceParameterTypes(GlueQueries.parameterTypes(glue, project, pkg))
-                            .docStringTypes(GlueQueries.docStringTypes(glue, project, pkg))
-                            .build())
-                    .stepMatcher(builder.matcher(pkg))
-                    .build();
-        });
-        List<Feature> features;
-        String text = file.text();
-        boolean fromText = text != null;
-        if (text != null) {
-            SyntaxTree tree = language.parse(text);
-            boolean clean = true;
-            for (Diagnostic diagnostic : language.diagnostics(tree)) {
-                boolean error = diagnostic.severity() == Diagnostic.Severity.ERROR;
-                clean &= !error;
-                String msg = file.path() + ":" + tree.line(diagnostic.offset()) + ":" + tree.column(diagnostic.offset())
-                        + ": " + diagnostic.message() + " [" + InterchangeDiagnostics.OWNER + "/"
-                        + diagnostic.problem() + "]";
-                if (error) {
-                    fileErrors.add(msg);
-                } else {
-                    fileWarnings.add(msg);
-                }
-                fileDiags.add(InterchangeDiagnostics.of(diagnostic, tree, file.uri().toASCIIString(), declared));
-            }
-            if (!clean) {
-                return new FileResult(false, fileErrors, fileWarnings, fileDiags);
-            }
-            try {
-                features = GherkinParser.features(tree, file.uri());
-            } catch (GherkinException e) {
-                String msg = file.path() + ": " + e.getMessage();
-                fileErrors.add(msg);
-                fileDiags.add(new DiagnosticReport.Diagnostic(JvmProblem.FEATURE_UNREADABLE.code(),
-                        DiagnosticReport.Severity.ERROR, msg, null, Map.of(), List.of()));
-                return new FileResult(false, fileErrors, fileWarnings, fileDiags);
-            }
-        } else {
-            features = file.features();
-            MetaTagValidator validator = MetaTagValidator.of(glue.tags().stream()
-                    .map(TagDeclaration::type)
-                    .toList());
-            boolean clean = true;
-            for (MetaTagViolation violation : validator.validate(features)) {
-                boolean warning = violation.kind() == MetaTagViolation.Kind.DEPRECATED;
-                clean &= warning;
-                String msg = file.path() + ": " + violation.message();
-                if (warning) {
-                    fileWarnings.add(msg);
-                } else {
-                    fileErrors.add(msg);
-                }
-                DiagnosticReport.Region region = violation.line() > 0
-                        ? new DiagnosticReport.Region(violation.line(), Math.max(1, violation.column()),
-                                violation.line(), Math.max(1, violation.column()))
-                        : null;
-                fileDiags.add(new DiagnosticReport.Diagnostic(
-                        warning ? "gherkin/DEPRECATED_TAG" : "gherkin/INVALID_TAG",
-                        warning ? DiagnosticReport.Severity.WARNING : DiagnosticReport.Severity.ERROR,
-                        violation.message(), new DiagnosticReport.Location(file.uri().toASCIIString(), region),
-                        Map.of(), List.of()));
-            }
-            if (!clean) {
-                return new FileResult(false, fileErrors, fileWarnings, fileDiags);
-            }
-        }
-        boolean clean = true;
-        TreeBuilder.Built built = builder.build(file.path(), file.uri(), features, fromText);
-        for (BuildProblem problem : built.problems()) {
-            if (problem.kind() == BuildProblem.Kind.WARNING) {
-                fileWarnings.add(problem.toString());
-            } else {
-                fileErrors.add(problem.toString());
-                clean = false;
-            }
-            DiagnosticReport.Region region = problem.line() > 0
-                    ? new DiagnosticReport.Region(problem.line(), Math.max(1, problem.column()),
-                            problem.line(), Math.max(1, problem.column()))
-                    : null;
-            DiagnosticReport.Location location = new DiagnosticReport.Location(file.uri().toASCIIString(), region);
-            fileDiags.add(new DiagnosticReport.Diagnostic(problem.code(),
-                    problem.kind() == BuildProblem.Kind.WARNING
-                            ? DiagnosticReport.Severity.WARNING : DiagnosticReport.Severity.ERROR,
-                    problem.message(), location, problem.arguments(), List.of(), problem.lists()));
-        }
-        return new FileResult(clean, fileErrors, fileWarnings, fileDiags);
-    }
-
     private static GherkinDialects loadDialects(List<FeatureFinder.FeatureFile> files, List<Path> classpath,
                                                 List<String> errors, List<String> warnings) {
         Set<String> codes = new LinkedHashSet<>();
@@ -789,115 +486,6 @@ public final class PickleFlowIndexer {
         }
     }
 
-    /**
-     * Reads resources from the class path the indexer is given. What it cannot read it reports as a warning, once
-     * per entry or file: a class or dialect there is then not seen.
-     */
-    private static final class ClasspathLookup implements AutoCloseable {
-        private final List<Path> dirs = new ArrayList<>();
-        private final List<Path> jarPaths = new ArrayList<>();
-        private final Map<Path, @Nullable JarFile> openJars = new HashMap<>();
-        private final List<String> warnings;
-        private final Set<String> reported = new HashSet<>();
-
-        ClasspathLookup(List<Path> classpath, List<String> warnings) {
-            this.warnings = warnings;
-            for (Path entry : classpath) {
-                if (Files.isDirectory(entry)) {
-                    dirs.add(entry);
-                } else if (Files.isRegularFile(entry) && entry.getFileName().toString().endsWith(".jar")) {
-                    jarPaths.add(entry);
-                }
-            }
-        }
-
-        @Nullable InputStream open(String resourcePath) {
-            for (Path dir : dirs) {
-                Path file = dir.resolve(resourcePath);
-                if (Files.isRegularFile(file)) {
-                    try {
-                        return Files.newInputStream(file);
-                    } catch (IOException e) {
-                        unreadable(file, e);
-                        return null;
-                    }
-                }
-            }
-            for (Path jarPath : jarPaths) {
-                @SuppressWarnings("resource") // cached in openJars and closed by close()
-                JarFile jar = openJar(jarPath);
-                if (jar == null) {
-                    continue;
-                }
-                JarEntry je = jar.getJarEntry(resourcePath);
-                if (je != null) {
-                    try (InputStream in = jar.getInputStream(je)) {
-                        return new ByteArrayInputStream(in.readAllBytes());
-                    } catch (IOException e) {
-                        unreadable(jarPath.resolve(resourcePath), e);
-                        return null;
-                    }
-                }
-            }
-            return PickleFlowIndexer.class.getClassLoader().getResourceAsStream(resourcePath);
-        }
-
-        /** Whether a class path entry holds the resource, not counting the indexer's own class loader. */
-        boolean has(String resourcePath) {
-            for (Path dir : dirs) {
-                if (Files.isRegularFile(dir.resolve(resourcePath))) {
-                    return true;
-                }
-            }
-            for (Path jarPath : jarPaths) {
-                @SuppressWarnings("resource") // cached in openJars and closed by close()
-                JarFile jar = openJar(jarPath);
-                if (jar != null && jar.getJarEntry(resourcePath) != null) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        private @Nullable JarFile openJar(Path path) {
-            if (openJars.containsKey(path)) {
-                return openJars.get(path);
-            }
-            JarFile jar = null;
-            try {
-                jar = new JarFile(path.toFile());
-            } catch (IOException e) {
-                unreadable(path, e);
-            }
-            openJars.put(path, jar);
-            return jar;
-        }
-
-        private void unreadable(Path what, IOException cause) {
-            synchronized (warnings) {
-                if (reported.add(what.toString())) {
-                    warnings.add("cannot read " + what + ": "
-                            + Objects.requireNonNullElse(cause.getMessage(), cause.getClass().getSimpleName())
-                            + ". What it declares is not seen");
-                }
-            }
-        }
-
-        @Override
-        public void close() {
-            for (JarFile jar : openJars.values()) {
-                if (jar != null) {
-                    try {
-                        jar.close();
-                    } catch (IOException ignored) {
-                        // best effort
-                    }
-                }
-            }
-            openJars.clear();
-        }
-    }
-
     private static void collectTagTypes(TagType type, Map<DotName, TagType> byName) {
         DotName key = DotName.createSimple(type.id());
         if (byName.putIfAbsent(key, type) == null) {
@@ -908,48 +496,6 @@ public final class PickleFlowIndexer {
                 }
             });
         }
-    }
-
-    private static List<StepDefinition> validationSteps(List<GlueStep<ClassInfo, MethodInfo>> steps) {
-        return steps.stream()
-                .map(s -> new StepDefinition(s.stepType(), s.filter(), Reaches.featurePackage(s.reach()),
-                        GlueQueries.docStringTypes(s), NO_STEP, List.of()))
-                .toList();
-    }
-
-    private static List<ParameterTypeDefinition> parameterTypes(Glue<ClassInfo, MethodInfo> glue) {
-        List<ParameterTypeDefinition> list = new ArrayList<>();
-        for (Converter<ClassInfo, MethodInfo> c : glue.converters()) {
-            if (c.kind() == ConverterKind.PARAMETER_TYPE && c.parameterType() != null) {
-                list.add(new ParameterTypeDefinition(c.parameterType(), Reaches.featurePackage(c.reach())));
-            }
-        }
-        return list;
-    }
-
-    private static List<AroundDefinition> validationArounds(Glue<ClassInfo, MethodInfo> glue) {
-        return glue.hooks().stream()
-                .map(a -> new AroundDefinition(a.owner().simpleName() + "." + a.method().name(), a.scope(), a.order(),
-                        a.filter(), Reaches.featurePackage(a.reach()), NO_MIDDLEWARE, List.of(),
-                        Around.Phase.valueOf(a.phase().name()), AsmTypes.methodName(a.method())))
-                .toList();
-    }
-
-    private static List<TagDefinition> validationTags(List<TagDeclaration<ClassInfo>> tags) {
-        return tags.stream()
-                .map(tag -> new TagDefinition(tag.type(), tag.resource(), tag.pool(),
-                        tag.policy() == null ? null : new TagDefinition.Policy(tag.policy().order(),
-                                tag.policy().filter(), written -> {
-                                    TagValues.values(tag.type(), written);
-                                    return NO_MIDDLEWARE;
-                                }),
-                        tag.configurers().stream()
-                                .map(cfg -> new TagDefinition.ConfigurerBinding(cfg.order(), cfg.filter(), written -> {
-                                    TagValues.values(tag.type(), written);
-                                    return execution -> { };
-                                }))
-                                .toList()))
-                .toList();
     }
 
     private static void writeDiagnosticsAndCatalogs(GeneratedOutput output, String fingerprint,
@@ -992,7 +538,7 @@ public final class PickleFlowIndexer {
         }
     }
 
-    private static void writeText(Path file, String text) {
+    static void writeText(Path file, String text) {
         try {
             Files.createDirectories(file.getParent());
             Files.writeString(file, text, StandardCharsets.UTF_8);

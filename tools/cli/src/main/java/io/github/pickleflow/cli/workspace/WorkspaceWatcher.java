@@ -48,7 +48,7 @@ public final class WorkspaceWatcher implements AutoCloseable {
         for (ProducerConfig producer : index.config().producers()) {
             patterns.addAll(producer.watch());
         }
-        this.producerWatchMatchers = WorkspaceIndex.compileGlobs(patterns);
+        this.producerWatchMatchers = WorkspaceGlobs.compileGlobs(patterns);
         registerTree(index.config().workspaceRoot());
         this.thread = new Thread(this::watchLoop, "pickleflow-workspace-watcher");
         this.thread.setDaemon(true);
@@ -183,6 +183,6 @@ public final class WorkspaceWatcher implements AutoCloseable {
             return true;
         }
         return !producerWatchMatchers.isEmpty()
-                && WorkspaceIndex.matchesAnyGlob(producerWatchMatchers, index.relativize(file));
+                && WorkspaceGlobs.matchesAnyGlob(producerWatchMatchers, index.relativize(file));
     }
 }
