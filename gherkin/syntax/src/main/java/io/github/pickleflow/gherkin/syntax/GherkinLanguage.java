@@ -17,7 +17,6 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -59,25 +58,11 @@ public final class GherkinLanguage {
     private final Diagnostic.Severity strictTagsSeverity;
     private final GherkinSyntaxParser parser;
 
-    /**
-     * The analyses of one tree, each computed on first use, kept with the tree ({@link SyntaxTree#analysis}).
-     */
-    private static final class Analysis {
-        volatile @Nullable List<Diagnostic> diagnostics;
-        volatile @Nullable List<DocStringInjection> docStrings;
-        volatile @Nullable List<OutlineParameter> parameters;
-        volatile @Nullable List<Highlights.Highlight> highlights;
-        volatile @Nullable List<QuickFixes.Fix> quickFixes;
-        volatile @Nullable List<InlayHints.Hint> inlayHints;
-        volatile @Nullable List<ProseRanges.Range> proseRanges;
-        volatile @Nullable StepAnalysis steps;
-    }
-
     private GherkinLanguage(Builder builder) {
         this.dialects = builder.dialects;
         this.docStringLanguages = builder.docStringLanguages;
         this.declaredDocStringTypes = List.copyOf(builder.docStringTypes);
-        this.docStringTypes = collectDocStringTypes(this.declaredDocStringTypes, this.docStringLanguages);
+        this.docStringTypes = DocStringChecks.collectDocStringTypes(this.declaredDocStringTypes, this.docStringLanguages);
         this.tagTypes = List.copyOf(builder.tagTypes);
         this.stepTypes = List.copyOf(builder.stepTypes);
         this.parameterTypes = List.copyOf(builder.parameterTypes);
@@ -231,41 +216,8 @@ public final class GherkinLanguage {
         return strictTagsSeverity;
     }
 
-    /**
-     * Where a tree keeps its languages' analyses of it. The slot holds the analyses of the {@value #KEPT_ANALYSES} languages
-     * that analyzed the tree most recently, so a tree analyzed by a few languages in turn, as an editor's tree is by its
-     * glue's language and that of the glue out of its reach, does not analyze itself again on every switch, and a tree
-     * that outlives languages, as an editor's tree of a file does while the glue around it changes, does not keep them all.
-     */
-    private static final Object ANALYSIS_SLOT = new Object();
-
-    /** How many languages' analyses a tree keeps. */
-    private static final int KEPT_ANALYSES = 4;
-
-    /** An analysis, with the language it is of. */
-    private record OwnedAnalysis(GherkinLanguage language, Analysis analysis) {}
-
-    /** A tree's analysis slot: its latest languages' analyses, most recent first. */
-    private static final class AnalysisSlot {
-        private volatile List<OwnedAnalysis> recent = List.of();
-    }
-
-    @SuppressWarnings("ReferenceEquality") // an analysis is of one language instance
-    private Analysis analysis(SyntaxTree tree) {
-        AnalysisSlot slot = Objects.requireNonNull(tree, "tree").analysis(ANALYSIS_SLOT, AnalysisSlot::new);
-        List<OwnedAnalysis> recent = slot.recent;
-        for (OwnedAnalysis owned : recent) {
-            if (owned.language() == this) {
-                return owned.analysis();
-            }
-        }
-        // two threads may both make one, or drop another's; any analysis is complete, as it fills itself in lazily
-        OwnedAnalysis created = new OwnedAnalysis(this, new Analysis());
-        List<OwnedAnalysis> next = new ArrayList<>(KEPT_ANALYSES);
-        next.add(created);
-        next.addAll(recent.subList(0, Math.min(recent.size(), KEPT_ANALYSES - 1)));
-        slot.recent = List.copyOf(next);
-        return created.analysis();
+    private TreeAnalysis analysis(SyntaxTree tree) {
+        return TreeAnalysis.of(this, tree);
     }
 
     /**
@@ -323,7 +275,7 @@ public final class GherkinLanguage {
      * @return the problems, in text order
      */
     public List<Diagnostic> diagnostics(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<Diagnostic> cached = analysis.diagnostics;
         if (cached == null) {
             cached = List.copyOf(computeDiagnostics(tree));
@@ -340,7 +292,7 @@ public final class GherkinLanguage {
             DocStringLanguage language = injection.language();
             if (language != null) {
                 for (DocStringProblem problem : language.validate(injection.content())) {
-                    diagnostics.add(docStringProblem(injection, problem));
+                    diagnostics.add(DocStringChecks.docStringProblem(injection, problem));
                 }
             }
         }
@@ -369,7 +321,7 @@ public final class GherkinLanguage {
      * @return its DocStrings' contents and languages, in text order
      */
     public List<DocStringInjection> docStrings(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<DocStringInjection> cached = analysis.docStrings;
         if (cached == null) {
             cached = List.copyOf(computeDocStrings(tree));
@@ -380,7 +332,7 @@ public final class GherkinLanguage {
 
     private List<DocStringInjection> computeDocStrings(SyntaxTree tree) {
         List<DocStringInjection> injections = new ArrayList<>();
-        collect(tree, tree.root(), injections);
+        DocStringChecks.collect(tree, tree.root(), docStringLanguages, injections);
         return injections;
     }
 
@@ -392,7 +344,7 @@ public final class GherkinLanguage {
      * @return the parameters, at offsets in the tree's text, in text order
      */
     public List<OutlineParameter> parameters(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<OutlineParameter> cached = analysis.parameters;
         if (cached == null) {
             cached = List.copyOf(computeParameters(tree));
@@ -416,7 +368,7 @@ public final class GherkinLanguage {
      * @return the runs, in text order
      */
     public List<Highlights.Highlight> highlights(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<Highlights.Highlight> cached = analysis.highlights;
         if (cached == null) {
             cached = List.copyOf(computeHighlights(tree));
@@ -468,7 +420,7 @@ public final class GherkinLanguage {
     }
 
     StepAnalysis stepAnalysis(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         StepAnalysis cached = analysis.steps;
         if (cached == null) {
             cached = StepAnalysis.of(stepMatcher, tree);
@@ -500,7 +452,7 @@ public final class GherkinLanguage {
      * @return inlay hints in document order
      */
     public List<InlayHints.Hint> inlayHints(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<InlayHints.Hint> cached = analysis.inlayHints;
         if (cached == null) {
             cached = InlayHints.of(this, tree);
@@ -516,7 +468,7 @@ public final class GherkinLanguage {
      * @return prose ranges in document order
      */
     public List<ProseRanges.Range> proseRanges(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<ProseRanges.Range> cached = analysis.proseRanges;
         if (cached == null) {
             cached = ProseRanges.of(tree);
@@ -590,7 +542,7 @@ public final class GherkinLanguage {
      * @return quick fixes for diagnostics in {@code tree}
      */
     public List<QuickFixes.Fix> quickFixes(SyntaxTree tree) {
-        Analysis analysis = analysis(tree);
+        TreeAnalysis analysis = analysis(tree);
         List<QuickFixes.Fix> cached = analysis.quickFixes;
         if (cached == null) {
             cached = List.copyOf(QuickFixes.of(this, tree));
@@ -609,72 +561,6 @@ public final class GherkinLanguage {
     public List<QuickFixes.Fix> quickFixes(SyntaxTree tree, Diagnostic diagnostic) {
         return QuickFixes.forDiagnostic(this, Objects.requireNonNull(tree, "tree"),
                 Objects.requireNonNull(diagnostic, "diagnostic"));
-    }
-
-    private static List<String> collectDocStringTypes(List<String> declared, DocStringLanguages languages) {
-        Set<String> seen = new HashSet<>();
-        List<String> merged = new ArrayList<>();
-        for (String type : declared) {
-            addDocStringType(type, seen, merged);
-        }
-        for (DocStringLanguage lang : languages.languages()) {
-            for (String type : lang.contentTypes()) {
-                addDocStringType(type, seen, merged);
-            }
-        }
-        return List.copyOf(merged);
-    }
-
-    /** Adds {@code type} unless one equal to it ignoring case and surrounding spaces, as languages match, was. */
-    private static void addDocStringType(String type, Set<String> seen, List<String> merged) {
-        if (seen.add(type.strip().toLowerCase(Locale.ROOT))) {
-            merged.add(type);
-        }
-    }
-
-    private void collect(SyntaxTree tree, SyntaxNode node, List<DocStringInjection> injections) {
-        if (node.kind() == NodeKind.DOC_STRING) {
-            injections.add(DocStringInjection.of(tree, node, docStringLanguages));
-            return;
-        }
-        for (SyntaxElement child : node.rawChildren()) {
-            if (child instanceof SyntaxNode inner) {
-                switch (inner.kind()) {
-                    case FILE, FEATURE, RULE, BACKGROUND, SCENARIO, STEP, DOC_STRING, ERROR ->
-                            collect(tree, inner, injections);
-                    default -> {
-                        // no DocStrings inside tags, descriptions, examples or data tables
-                    }
-                }
-            }
-        }
-    }
-
-    /** A problem on line {@code n} of the content, at that line; at the opening fence when its line is unknown. */
-    private static Diagnostic docStringProblem(DocStringInjection injection, DocStringProblem problem) {
-        String content = injection.content();
-        int start = -1;
-        if (problem.line() > 0) {
-            start = 0;
-            for (int line = 1; line < problem.line() && start >= 0; line++) {
-                int newline = content.indexOf('\n', start);
-                start = newline < 0 ? -1 : newline + 1;
-            }
-        }
-        String type = Objects.requireNonNullElse(injection.contentType(), "");
-        if (start < 0) {
-            SyntaxToken fence = injection.node().token(TokenKind.DOCSTRING_FENCE);
-            if (fence == null) {
-                throw new IllegalStateException(injection.node() + " has no opening fence");
-            }
-            return Diagnostic.of(Problem.DOCSTRING_INVALID, fence.offset(), fence.end(), "contentType", type,
-                    "reason", problem.message());
-        }
-        int lineEnd = content.indexOf('\n', start);
-        int end = lineEnd < 0 ? content.length() : lineEnd;
-        int offset = injection.documentOffset(start);
-        return Diagnostic.of(Problem.DOCSTRING_INVALID, offset, Math.max(injection.documentOffset(end), offset + 1),
-                "contentType", type, "reason", problem.message());
     }
 
     /**

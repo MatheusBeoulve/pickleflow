@@ -6,7 +6,6 @@ import io.github.pickleflow.gherkin.model.tag.TagAttribute;
 import io.github.pickleflow.gherkin.model.tag.TagType;
 import io.github.pickleflow.gherkin.syntax.Completions.Item;
 import io.github.pickleflow.gherkin.syntax.Completions.Kind;
-import io.github.pickleflow.gherkin.syntax.Completions.TabStop;
 import io.github.pickleflow.gherkin.syntax.tag.TagContext;
 import org.jspecify.annotations.Nullable;
 
@@ -21,6 +20,29 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+import static io.github.pickleflow.gherkin.syntax.TagDescriptions.attributeDocumentation;
+import static io.github.pickleflow.gherkin.syntax.TagDescriptions.attributeTail;
+import static io.github.pickleflow.gherkin.syntax.TagDescriptions.attributesTail;
+import static io.github.pickleflow.gherkin.syntax.TagDescriptions.shortDescription;
+import static io.github.pickleflow.gherkin.syntax.TagDescriptions.tagDocumentation;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.existingTagNamesOnTarget;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.findAttribute;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.hasParenAfter;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.inList;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.nextNonBlank;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.resolveContextTagType;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.resolveObjectTagType;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.tagNamesInEffect;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.tagUses;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.targetForTag;
+import static io.github.pickleflow.gherkin.syntax.TagLookups.typedEnd;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.appendAssignments;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.appendObject;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.appendValue;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.loneValueAttribute;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.quote;
+import static io.github.pickleflow.gherkin.syntax.TagSnippets.requiredAttributes;
+
 /**
  * Completions inside tags: tag names, attributes and their values, and the signatures and documentation shown with
  * them.
@@ -33,9 +55,9 @@ import java.util.Set;
 final class TagCompletions {
 
     /** How deep a nested object's required attributes are written out when inserting. */
-    private static final int MAX_SNIPPET_DEPTH = 4;
+    static final int MAX_SNIPPET_DEPTH = 4;
     /** How long a description may be to stand in for a tag's detail. */
-    private static final int MAX_DETAIL_LENGTH = 48;
+    static final int MAX_DETAIL_LENGTH = 48;
 
     private TagCompletions() {}
 
@@ -124,7 +146,7 @@ final class TagCompletions {
 
     private static Item tagItem(TagType type, String written, boolean parenFollows, boolean requiredHere, int uses,
                                 int replaceStart, int replaceEnd) {
-        Snippet snippet = new Snippet().append("@").append(written);
+        TagSnippets.Snippet snippet = new TagSnippets.Snippet().append("@").append(written);
         if (!parenFollows) {
             List<TagAttribute> required = requiredAttributes(type);
             if (!required.isEmpty()) {
@@ -190,7 +212,7 @@ final class TagCompletions {
             if (match == NameMatch.NONE) {
                 continue;
             }
-            Snippet snippet = new Snippet().append(attr.name());
+            TagSnippets.Snippet snippet = new TagSnippets.Snippet().append(attr.name());
             if (!assigned) {
                 snippet.append(" = ");
                 appendValue(snippet, attr, attr.defaultValue(), 0);
@@ -247,7 +269,7 @@ final class TagCompletions {
     private static List<Item> valueItems(GherkinLanguage language, SyntaxTree tree, TagType tagType, TagAttribute attr,
                                          AttributeType valueType, String typed, int replaceStart, int replaceEnd) {
         if (valueType.array()) {
-            Snippet list = new Snippet();
+            TagSnippets.Snippet list = new TagSnippets.Snippet();
             appendValue(list, attr, attr.defaultValue(), 0);
             Item item = new Item(Kind.VALUE, "[ ... ]", list.text(), valueType.written(),
                     attributeDocumentation(tagType, attr), tagType.deprecated(), replaceStart, replaceEnd,
@@ -259,7 +281,7 @@ final class TagCompletions {
             if (nested == null || !"{".startsWith(typed)) {
                 return List.of();
             }
-            Snippet object = new Snippet();
+            TagSnippets.Snippet object = new TagSnippets.Snippet();
             appendObject(object, nested, 1);
             String label = nested.attributes().isEmpty() ? "{}" : "{ ... }";
             return List.of(new Item(Kind.VALUE, label, object.text(), nested.name(), tagDocumentation(nested),
@@ -388,12 +410,12 @@ final class TagCompletions {
         }
     }
 
-    private static boolean isValueToken(TokenKind kind) {
+    static boolean isValueToken(TokenKind kind) {
         return kind == TokenKind.STRING || kind == TokenKind.NUMBER || kind == TokenKind.WORD;
     }
 
     /** Whether a string token has its closing quote; every other token is whole. */
-    private static boolean isClosed(SyntaxToken token) {
+    static boolean isClosed(SyntaxToken token) {
         if (token.kind() != TokenKind.STRING) {
             return true;
         }
@@ -427,509 +449,5 @@ final class TagCompletions {
             }
             default -> String.valueOf(value);
         };
-    }
-
-    // ------------------------------------------------------------------------------------------------
-    // Inserted text
-    // ------------------------------------------------------------------------------------------------
-
-    /** Inserted text with the parts to fill in. */
-    private static final class Snippet {
-        private final StringBuilder text = new StringBuilder();
-        private final List<TabStop> stops = new ArrayList<>();
-
-        Snippet append(String part) {
-            text.append(part);
-            return this;
-        }
-
-        Snippet stop(String name, String value, List<String> choices) {
-            int start = text.length();
-            text.append(value);
-            stops.add(new TabStop(start, text.length(), name, choices));
-            return this;
-        }
-
-        String text() {
-            return text.toString();
-        }
-
-        List<TabStop> stops() {
-            return stops;
-        }
-    }
-
-    /** {@code a = 1, b = "|"}, or the lone value of a type whose one required attribute takes it. */
-    private static void appendAssignments(Snippet out, List<TagAttribute> required, int depth) {
-        if (required.size() == 1 && "value".equals(required.get(0).name())) {
-            appendValue(out, required.get(0), null, depth);
-            return;
-        }
-        for (int i = 0; i < required.size(); i++) {
-            if (i > 0) {
-                out.append(", ");
-            }
-            out.append(required.get(i).name()).append(" = ");
-            appendValue(out, required.get(i), null, depth);
-        }
-    }
-
-    /** A value for {@code attr}: {@code defaultValue} if given, else a placeholder, as a tab stop. */
-    private static void appendValue(Snippet out, TagAttribute attr, @Nullable Object defaultValue, int depth) {
-        AttributeType type = attr.type();
-        String name = attr.name();
-        if (type.array()) {
-            out.append("[").stop(name, "", choices(type)).append("]");
-            return;
-        }
-        switch (type.kind()) {
-            case STRING, CHAR, CLASS -> out.append("\"")
-                    .stop(name, defaultValue == null ? "" : escape(String.valueOf(defaultValue)), List.of())
-                    .append("\"");
-            case BOOLEAN -> out.stop(name, defaultValue == null ? "false" : String.valueOf(defaultValue),
-                    choices(type));
-            case BYTE, SHORT, INT, LONG -> out.stop(name, defaultValue == null ? "0" : String.valueOf(defaultValue),
-                    List.of());
-            case FLOAT, DOUBLE -> out.stop(name, defaultValue == null ? "0.0" : String.valueOf(defaultValue),
-                    List.of());
-            case ENUM -> out.stop(name, defaultValue != null ? String.valueOf(defaultValue)
-                    : type.constants().isEmpty() ? "" : type.constants().get(0), choices(type));
-            case TAG -> appendObject(out, type.nested(), depth + 1);
-        }
-    }
-
-    /** {@code { a = 1 }} with the nested type's required attributes, or {@code { | }} when it requires none. */
-    private static void appendObject(Snippet out, @Nullable TagType nested, int depth) {
-        if (nested == null || nested.attributes().isEmpty() || depth > MAX_SNIPPET_DEPTH) {
-            out.append("{}");
-            return;
-        }
-        List<TagAttribute> required = requiredAttributes(nested);
-        out.append("{ ");
-        if (required.isEmpty()) {
-            out.stop(nested.name(), "", List.of());
-        } else {
-            appendAssignments(out, required, depth);
-        }
-        out.append(" }");
-    }
-
-    private static List<String> choices(AttributeType type) {
-        return switch (type.kind()) {
-            case ENUM -> type.constants();
-            case BOOLEAN -> List.of("true", "false");
-            default -> List.of();
-        };
-    }
-
-    private static String quote(String text) {
-        return "\"" + escape(text) + "\"";
-    }
-
-    private static String escape(String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"");
-    }
-
-    /** The required attributes of {@code type}, an attribute and its aliases counting once. */
-    private static List<TagAttribute> requiredAttributes(TagType type) {
-        Set<String> covered = new HashSet<>();
-        List<TagAttribute> required = new ArrayList<>();
-        for (TagAttribute attr : type.attributes()) {
-            if (attr.required() && !covered.contains(attr.name())
-                    && attr.aliases().stream().noneMatch(covered::contains)) {
-                required.add(attr);
-                covered.add(attr.name());
-                covered.addAll(attr.aliases());
-            }
-        }
-        return required;
-    }
-
-    /** The attribute a lone value feeds: {@code value}, or the only attribute of a type that declares one. */
-    private static Optional<TagAttribute> loneValueAttribute(TagType type) {
-        Optional<TagAttribute> value = findAttribute(type, "value");
-        if (value.isPresent()) {
-            return value;
-        }
-        return type.attributes().size() == 1 ? Optional.of(type.attributes().get(0)) : Optional.empty();
-    }
-
-    // ------------------------------------------------------------------------------------------------
-    // Where things are
-    // ------------------------------------------------------------------------------------------------
-
-    /** Where the word, number or string typed from {@code start} ends: its whole token, so it is replaced. */
-    private static int typedEnd(SyntaxTree tree, int start, int cursor) {
-        SyntaxToken token = tree.tokenAt(start);
-        if (token == null || token.offset() != start || !isValueToken(token.kind()) || token.end() < cursor) {
-            return cursor;
-        }
-        if (token.kind() == TokenKind.STRING && !isClosed(token)) {
-            return cursor;
-        }
-        return token.end();
-    }
-
-    /** Whether the value at {@code start} is an element of a list: {@code [} or {@code ,} before it. */
-    private static boolean inList(String text, int start) {
-        int at = start - 1;
-        while (at >= 0 && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
-            at--;
-        }
-        return at >= 0 && (text.charAt(at) == '[' || text.charAt(at) == ',');
-    }
-
-    private static char nextNonBlank(String text, int from) {
-        int at = from;
-        while (at < text.length() && (text.charAt(at) == ' ' || text.charAt(at) == '\t')) {
-            at++;
-        }
-        return at < text.length() ? text.charAt(at) : '\0';
-    }
-
-    private static Optional<TagType> resolveContextTagType(GherkinLanguage language, SyntaxTree tree,
-                                                           TagContext context) {
-        return context.tag().kind() == NodeKind.OBJECT
-                ? resolveObjectTagType(language, tree, context.tag())
-                : language.tagType(context.name());
-    }
-
-    static Optional<TagType> resolveObjectTagType(GherkinLanguage language, SyntaxTree tree, SyntaxNode objectNode) {
-        if (tree.text().isEmpty()) {
-            return Optional.empty();
-        }
-        List<SyntaxNode> path = tree.nodesAt(Math.min(objectNode.offset(), tree.text().length() - 1));
-        int selfIdx = -1;
-        for (int i = path.size() - 1; i >= 0; i--) {
-            if (path.get(i) == objectNode) {
-                selfIdx = i;
-                break;
-            }
-        }
-        int searchFrom = selfIdx > 0 ? selfIdx - 1 : path.size() - 1;
-        SyntaxNode outerContainer = null;
-        SyntaxNode attrNode = null;
-        for (int i = searchFrom; i >= 0; i--) {
-            SyntaxNode node = path.get(i);
-            if (node.kind() == NodeKind.ATTRIBUTE && attrNode == null) {
-                attrNode = node;
-            } else if ((node.kind() == NodeKind.TAG || node.kind() == NodeKind.OBJECT) && node != objectNode) {
-                outerContainer = node;
-                break;
-            }
-        }
-        if (outerContainer == null) {
-            return Optional.empty();
-        }
-        Optional<TagType> outerType;
-        if (outerContainer.kind() == NodeKind.OBJECT) {
-            outerType = resolveObjectTagType(language, tree, outerContainer);
-        } else {
-            SyntaxToken outerToken = outerContainer.token(TokenKind.TAG);
-            outerType = outerToken != null ? language.tagType(outerToken.text()) : Optional.empty();
-        }
-        if (outerType.isEmpty()) {
-            return Optional.empty();
-        }
-        String attrName = "value";
-        if (attrNode != null) {
-            SyntaxToken key = attrNode.token(TokenKind.WORD);
-            if (key != null) {
-                attrName = key.text();
-            }
-        }
-        Optional<TagAttribute> attr = findAttribute(outerType.get(), attrName);
-        if (attr.isEmpty() || attr.get().type().kind() != AttributeType.Kind.TAG) {
-            return Optional.empty();
-        }
-        return Optional.ofNullable(attr.get().type().nested());
-    }
-
-    static Optional<TagAttribute> findAttribute(TagType type, String name) {
-        Optional<TagAttribute> direct = type.attribute(name);
-        if (direct.isPresent()) {
-            return direct;
-        }
-        for (TagAttribute candidate : type.attributes()) {
-            if (candidate.aliases().contains(name)) {
-                return Optional.of(candidate);
-            }
-        }
-        return Optional.empty();
-    }
-
-    static @Nullable MetaTarget targetForTag(SyntaxTree tree, SyntaxNode tagNode) {
-        List<SyntaxNode> path = tree.nodesAt(Math.min(tagNode.offset(), Math.max(0, tree.text().length() - 1)));
-        for (int i = path.size() - 1; i >= 0; i--) {
-            MetaTarget fromNode = metaTargetOf(path.get(i).kind());
-            if (fromNode != null) {
-                return fromNode;
-            }
-        }
-        // In broken files, a tag before a header keyword can sit inside ERROR or FILE; peek forward in tokens.
-        SyntaxNode root = tree.root();
-        return nextHeaderTargetAfter(root, tagNode.end());
-    }
-
-    private static @Nullable MetaTarget metaTargetOf(NodeKind kind) {
-        return switch (kind) {
-            case FEATURE -> MetaTarget.FEATURE;
-            case RULE -> MetaTarget.RULE;
-            case SCENARIO -> MetaTarget.SCENARIO;
-            case EXAMPLES -> MetaTarget.EXAMPLES;
-            default -> null;
-        };
-    }
-
-    private static @Nullable MetaTarget nextHeaderTargetAfter(SyntaxNode node, int afterOffset) {
-        for (SyntaxElement child : node.rawChildren()) {
-            if (child.end() <= afterOffset) {
-                continue;
-            }
-            if (child instanceof SyntaxToken token) {
-                TokenKind kind = token.kind();
-                if (kind == TokenKind.FEATURE_KEYWORD) {
-                    return MetaTarget.FEATURE;
-                }
-                if (kind == TokenKind.RULE_KEYWORD) {
-                    return MetaTarget.RULE;
-                }
-                if (kind == TokenKind.SCENARIO_KEYWORD || kind == TokenKind.SCENARIO_OUTLINE_KEYWORD) {
-                    return MetaTarget.SCENARIO;
-                }
-                if (kind == TokenKind.EXAMPLES_KEYWORD) {
-                    return MetaTarget.EXAMPLES;
-                }
-                if (!kind.isTrivia() && !kind.isTagSyntax()) {
-                    return null;
-                }
-            } else if (child instanceof SyntaxNode inner) {
-                MetaTarget fromKind = metaTargetOf(inner.kind());
-                if (fromKind != null && inner.offset() >= afterOffset) {
-                    return fromKind;
-                }
-                MetaTarget nested = nextHeaderTargetAfter(inner, afterOffset);
-                if (nested != null) {
-                    return nested;
-                }
-            }
-        }
-        return null;
-    }
-
-    private static boolean isTaggable(NodeKind kind) {
-        return kind == NodeKind.FEATURE || kind == NodeKind.RULE || kind == NodeKind.SCENARIO
-                || kind == NodeKind.EXAMPLES;
-    }
-
-    static Set<String> existingTagNamesOnTarget(GherkinLanguage language, SyntaxTree tree, SyntaxNode self) {
-        List<SyntaxNode> path = tree.nodesAt(Math.min(self.offset(), Math.max(0, tree.text().length() - 1)));
-        for (int i = path.size() - 1; i >= 0; i--) {
-            if (isTaggable(path.get(i).kind())) {
-                Set<String> names = new HashSet<>();
-                addTagNames(language, path.get(i), self, names);
-                return names;
-            }
-        }
-        return Set.of();
-    }
-
-    /** The names of the tags on the element {@code self} tags and on the elements holding it, lower case. */
-    private static Set<String> tagNamesInEffect(GherkinLanguage language, SyntaxTree tree, SyntaxNode self) {
-        Set<String> names = new HashSet<>();
-        for (SyntaxNode node : tree.nodesAt(Math.min(self.offset(), Math.max(0, tree.text().length() - 1)))) {
-            if (isTaggable(node.kind())) {
-                addTagNames(language, node, self, names);
-            }
-        }
-        return names;
-    }
-
-    private static void addTagNames(GherkinLanguage language, SyntaxNode holder, SyntaxNode self, Set<String> names) {
-        for (SyntaxNode block : holder.nodes(NodeKind.TAGS)) {
-            for (SyntaxNode tagNode : block.nodes(NodeKind.TAG)) {
-                if (tagNode != self) {
-                    String key = tagKey(language, tagNode);
-                    if (key != null) {
-                        names.add(key);
-                    }
-                }
-            }
-        }
-    }
-
-    /** How often each tag, by its type's name in lower case, is written in the file, {@code self} left out. */
-    private static Map<String, Integer> tagUses(GherkinLanguage language, SyntaxTree tree, SyntaxNode self) {
-        Map<String, Integer> uses = new HashMap<>();
-        countTagUses(language, tree.root(), self, uses);
-        return uses;
-    }
-
-    private static void countTagUses(GherkinLanguage language, SyntaxNode node, SyntaxNode self,
-                                     Map<String, Integer> uses) {
-        for (SyntaxNode child : node.nodes()) {
-            if (child.kind() == NodeKind.TAG) {
-                String key = child == self ? null : tagKey(language, child);
-                if (key != null) {
-                    uses.merge(key, 1, Integer::sum);
-                }
-            } else {
-                countTagUses(language, child, self, uses);
-            }
-        }
-    }
-
-    /** A tag's type's name in lower case, or its own name when no type has it. */
-    private static @Nullable String tagKey(GherkinLanguage language, SyntaxNode tagNode) {
-        SyntaxToken tok = tagNode.token(TokenKind.TAG);
-        if (tok == null) {
-            return null;
-        }
-        String raw = tok.text().startsWith("@") ? tok.text().substring(1) : tok.text();
-        return language.tagType(raw).map(found -> found.name().toLowerCase(Locale.ROOT))
-                .orElse(raw.toLowerCase(Locale.ROOT));
-    }
-
-    private static boolean hasParenAfter(String text, int offset) {
-        return nextNonBlank(text, offset) == '(';
-    }
-
-    // ------------------------------------------------------------------------------------------------
-    // Signatures and documentation
-    // ------------------------------------------------------------------------------------------------
-
-    /** {@code (team: String, mode: Mode = READ)}, or empty for a type without attributes. */
-    private static String attributesTail(TagType type) {
-        if (type.attributes().isEmpty()) {
-            return "";
-        }
-        StringBuilder out = new StringBuilder("(");
-        appendAttributesSignature(out, type.attributes());
-        return out.append(')').toString();
-    }
-
-    /** {@code : int = 2}, {@code : String}. */
-    private static String attributeTail(TagAttribute attr) {
-        return ": " + attr.type().written()
-                + (attr.required() ? "" : " = " + formatDefault(attr.type(), attr.defaultValue()));
-    }
-
-    /** The first line of a description, shortened to fit a detail column. */
-    private static String shortDescription(String description) {
-        String line = description.strip();
-        int newline = line.indexOf('\n');
-        if (newline >= 0) {
-            line = line.substring(0, newline).strip();
-        }
-        return line.length() <= MAX_DETAIL_LENGTH ? line : line.substring(0, MAX_DETAIL_LENGTH - 1) + "…";
-    }
-
-    static String tagSignature(TagType type) {
-        StringBuilder out = new StringBuilder("@").append(type.name());
-        List<TagAttribute> attrs = type.attributes();
-        if (!attrs.isEmpty()) {
-            out.append('(');
-            appendAttributesSignature(out, attrs);
-            out.append(')');
-        }
-        if (!type.targets().isEmpty()) {
-            out.append(" [");
-            for (int i = 0; i < type.targets().size(); i++) {
-                if (i > 0) {
-                    out.append(", ");
-                }
-                out.append(type.targets().get(i).name());
-            }
-            out.append(']');
-        }
-        if (!type.required().isEmpty()) {
-            out.append(" required on [");
-            for (int i = 0; i < type.required().size(); i++) {
-                if (i > 0) {
-                    out.append(", ");
-                }
-                out.append(type.required().get(i).name());
-            }
-            out.append(']');
-        }
-        return out.toString();
-    }
-
-    private static void appendAttributesSignature(StringBuilder out, List<TagAttribute> attrs) {
-        for (int i = 0; i < attrs.size(); i++) {
-            if (i > 0) {
-                out.append(", ");
-            }
-            TagAttribute attr = attrs.get(i);
-            out.append(attr.name()).append(": ").append(attr.type().written());
-            if (!attr.required()) {
-                out.append(" = ").append(formatDefault(attr.type(), attr.defaultValue()));
-            }
-        }
-    }
-
-    static String tagDocumentation(TagType type) {
-        if (!type.deprecated()) {
-            return type.description();
-        }
-        if (type.description().isEmpty()) {
-            return "Deprecated: " + type.deprecatedReason();
-        }
-        return type.description() + "\n\nDeprecated: " + type.deprecatedReason();
-    }
-
-    static String attributeSignature(TagAttribute attr) {
-        return attr.type().written()
-                + (attr.required() ? " (required)" : " = " + formatDefault(attr.type(), attr.defaultValue()));
-    }
-
-    static String attributeDocumentation(TagType type, TagAttribute attr) {
-        StringBuilder doc = new StringBuilder();
-        doc.append(attr.required()
-                ? "Required attribute"
-                : "Optional attribute (default: `" + formatDefault(attr.type(), attr.defaultValue()) + "`)");
-        doc.append(" of `@").append(type.name()).append("` (`").append(attr.type().written()).append("`).");
-        if (!attr.aliases().isEmpty()) {
-            doc.append("\nAliases: ").append(String.join(", ", attr.aliases()));
-        }
-        return doc.toString();
-    }
-
-    /** A default as a tag writes it: an enum constant bare, text quoted. */
-    static String formatDefault(AttributeType type, @Nullable Object value) {
-        if (type.kind() == AttributeType.Kind.ENUM && value instanceof String constant) {
-            return constant;
-        }
-        if (type.kind() == AttributeType.Kind.ENUM && value instanceof List<?> list) {
-            List<String> constants = new ArrayList<>();
-            for (Object item : list) {
-                constants.add(String.valueOf(item));
-            }
-            return "[" + String.join(", ", constants) + "]";
-        }
-        return formatDefault(value);
-    }
-
-    static String formatDefault(@Nullable Object value) {
-        if (value == null) {
-            return "";
-        }
-        if (value instanceof String str) {
-            return "\"" + str + "\"";
-        }
-        if (value instanceof Character ch) {
-            return "'" + ch + "'";
-        }
-        if (value instanceof List<?> list) {
-            StringBuilder out = new StringBuilder("[");
-            for (int i = 0; i < list.size(); i++) {
-                if (i > 0) {
-                    out.append(", ");
-                }
-                out.append(formatDefault(list.get(i)));
-            }
-            return out.append(']').toString();
-        }
-        return String.valueOf(value);
     }
 }

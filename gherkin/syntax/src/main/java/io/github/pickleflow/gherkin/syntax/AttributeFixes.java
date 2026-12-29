@@ -28,17 +28,17 @@ final class AttributeFixes {
     // ------------------------------------------------------------------------------------------------
 
     static List<Fix> addMissingAttribute(GherkinLanguage language, SyntaxTree tree, Diagnostic diagnostic) {
-        SyntaxNode tagNode = QuickFixes.findTagNode(tree, diagnostic);
+        SyntaxNode tagNode = FixEdits.findTagNode(tree, diagnostic);
         String attrName = diagnostic.arguments().get("attribute");
         if (tagNode == null || attrName == null || attrName.isEmpty()) {
             return List.of();
         }
-        String tagName = QuickFixes.resolvedTagName(diagnostic, tagNode);
+        String tagName = FixEdits.resolvedTagName(diagnostic, tagNode);
         TagType type = language.tagType(tagName).orElse(null);
         if (type == null) {
             return List.of();
         }
-        TagAttribute attribute = TagCompletions.findAttribute(type, attrName).orElse(null);
+        TagAttribute attribute = TagLookups.findAttribute(type, attrName).orElse(null);
         if (attribute == null) {
             return List.of();
         }
@@ -48,9 +48,9 @@ final class AttributeFixes {
 
         if (arguments == null) {
             List<TextEdit> edits = new ArrayList<>(2);
-            SyntaxNode feature = QuickFixes.findEnclosing(tree, tagNode.offset(), NodeKind.FEATURE);
+            SyntaxNode feature = FixEdits.findEnclosing(tree, tagNode.offset(), NodeKind.FEATURE);
             if (feature != null && !tree.extended(feature)) {
-                edits.add(QuickFixes.promoteExtendedEdit(tree, feature));
+                edits.add(TagFixes.promoteExtendedEdit(tree, feature));
             }
             edits.add(TextEdit.insert(tagNode.end(), "(" + attribute.name() + " = " + placeholder + ")"));
             return List.of(new Fix(Kind.ADD_MISSING_ATTRIBUTE,
@@ -73,14 +73,14 @@ final class AttributeFixes {
             int lastAttrLineStart = tree.lineStart(lastAttrLine);
             int lastAttrEndLine = tree.line(Math.max(lastAttr.offset(), lastAttr.end() - 1));
             if (lparenLine != rparenLine && lastAttrLine > lparenLine
-                    && QuickFixes.onlyHorizontalSpace(text, lastAttrLineStart, lastAttr.offset())) {
+                    && FixEdits.onlyHorizontalSpace(text, lastAttrLineStart, lastAttr.offset())) {
                 String indent = text.substring(lastAttrLineStart, lastAttr.offset());
-                String added = QuickFixes.detectEol(text) + indent + attribute.name() + " = " + placeholder;
+                String added = FixEdits.detectEol(text) + indent + attribute.name() + " = " + placeholder;
                 if (rparenLine == lastAttrEndLine) {
                     edit = TextEdit.insert(lastAttr.end(), "," + added);
                 } else {
                     // below the last attribute's line, so its comment stays with it; its trailing comma, if any, too
-                    int lineEnd = QuickFixes.lineEndOffset(text, tree.lineStart(lastAttrEndLine));
+                    int lineEnd = FixEdits.lineEndOffset(text, tree.lineStart(lastAttrEndLine));
                     SyntaxToken trailingComma = findCommaBetween(arguments, lastAttr.end(), lineEnd);
                     List<TextEdit> edits = trailingComma != null ? List.of(TextEdit.insert(lineEnd, added + ","))
                             : lineEnd == lastAttr.end() ? List.of(TextEdit.insert(lineEnd, "," + added))
@@ -93,15 +93,15 @@ final class AttributeFixes {
                 edit = TextEdit.insert(lastAttr.end(), ", " + attribute.name() + " = " + placeholder);
             }
         } else {
-            SyntaxElement posValue = QuickFixes.positionalValue(arguments);
+            SyntaxElement posValue = FixEdits.positionalValue(arguments);
             if (posValue == null) {
                 int rparenLineStart = tree.lineStart(tree.line(rparen.offset()));
                 if (hasCommentBetween(arguments, lparen.end(), rparen.offset())
-                        && QuickFixes.onlyHorizontalSpace(text, rparenLineStart, rparen.offset())) {
+                        && FixEdits.onlyHorizontalSpace(text, rparenLineStart, rparen.offset())) {
                     // a line of its own above the ')', one level in from it
                     String indent = text.substring(rparenLineStart, rparen.offset());
                     edit = TextEdit.insert(rparenLineStart, indent + (indent.contains("\t") ? "\t" : "  ")
-                            + attribute.name() + " = " + placeholder + QuickFixes.detectEol(text));
+                            + attribute.name() + " = " + placeholder + FixEdits.detectEol(text));
                 } else if (hasCommentBetween(arguments, lparen.end(), rparen.offset())) {
                     edit = TextEdit.insert(rparen.offset(), attribute.name() + " = " + placeholder);
                 } else {
@@ -182,12 +182,12 @@ final class AttributeFixes {
     // ------------------------------------------------------------------------------------------------
 
     static List<Fix> fixUnknownAttribute(GherkinLanguage language, SyntaxTree tree, Diagnostic diagnostic) {
-        SyntaxNode tagNode = QuickFixes.findTagNode(tree, diagnostic);
+        SyntaxNode tagNode = FixEdits.findTagNode(tree, diagnostic);
         String unknownAttr = diagnostic.arguments().get("attribute");
         if (tagNode == null || unknownAttr == null || unknownAttr.isEmpty()) {
             return List.of();
         }
-        String tagName = QuickFixes.resolvedTagName(diagnostic, tagNode);
+        String tagName = FixEdits.resolvedTagName(diagnostic, tagNode);
         TagType type = language.tagType(tagName).orElse(null);
         SyntaxNode arguments = tagNode.node(NodeKind.ARGUMENTS);
         if (type == null || arguments == null) {
@@ -231,7 +231,7 @@ final class AttributeFixes {
         }
 
         if ("value".equals(unknownAttr)) {
-            SyntaxElement posValue = QuickFixes.positionalValue(arguments);
+            SyntaxElement posValue = FixEdits.positionalValue(arguments);
             if (posValue == null) {
                 return List.of();
             }
@@ -306,17 +306,17 @@ final class AttributeFixes {
             }
             SyntaxToken comma = findCommaBetween(arguments, attrNode.end(), nextAttr.offset());
             if (comma != null) {
-                int end = QuickFixes.skipHorizontalSpace(tree.text(), comma.end(), nextAttr.offset());
+                int end = FixEdits.skipHorizontalSpace(tree.text(), comma.end(), nextAttr.offset());
                 return List.of(TextEdit.delete(attrNode.offset(), end));
             }
-            return List.of(QuickFixes.removeSpanCleanly(tree, attrNode.offset(), attrNode.end()));
+            return List.of(FixEdits.removeSpanCleanly(tree, attrNode.offset(), attrNode.end()));
         }
         SyntaxNode prevAttr = attrs.get(index - 1);
         if (!hasCommentBetween(arguments, prevAttr.end(), attrNode.offset())) {
             return List.of(TextEdit.delete(prevAttr.end(), attrNode.end()));
         }
         SyntaxToken comma = findCommaBetween(arguments, prevAttr.end(), attrNode.offset());
-        TextEdit cleanAttr = QuickFixes.removeSpanCleanly(tree, attrNode.offset(), attrNode.end());
+        TextEdit cleanAttr = FixEdits.removeSpanCleanly(tree, attrNode.offset(), attrNode.end());
         if (comma != null && comma.end() <= cleanAttr.offset()) {
             return List.of(TextEdit.delete(comma.offset(), comma.end()), cleanAttr);
         }
@@ -338,28 +338,28 @@ final class AttributeFixes {
     private static @Nullable OwnLines ownLines(SyntaxTree tree, SyntaxNode attr) {
         String text = tree.text();
         int start = tree.lineStart(tree.line(attr.offset()));
-        int at = QuickFixes.skipHorizontalSpace(text, start, attr.offset());
+        int at = FixEdits.skipHorizontalSpace(text, start, attr.offset());
         boolean commaBefore = at < attr.offset() && text.charAt(at) == ',';
         if (commaBefore) {
-            at = QuickFixes.skipHorizontalSpace(text, at + 1, attr.offset());
+            at = FixEdits.skipHorizontalSpace(text, at + 1, attr.offset());
         }
         if (at != attr.offset()) {
             return null;
         }
-        int lineEnd = QuickFixes.lineEndOffset(text, attr.end());
-        at = QuickFixes.skipHorizontalSpace(text, attr.end(), lineEnd);
+        int lineEnd = FixEdits.lineEndOffset(text, attr.end());
+        at = FixEdits.skipHorizontalSpace(text, attr.end(), lineEnd);
         boolean commaAfter = at < lineEnd && text.charAt(at) == ',';
         if (commaAfter) {
-            at = QuickFixes.skipHorizontalSpace(text, at + 1, lineEnd);
+            at = FixEdits.skipHorizontalSpace(text, at + 1, lineEnd);
         }
         if (at < lineEnd) {
             SyntaxToken comment = tree.tokenAt(at);
             if (comment == null || comment.kind() != TokenKind.COMMENT || comment.offset() != at) {
                 return null;
             }
-            at = QuickFixes.skipHorizontalSpace(text, comment.end(), lineEnd);
+            at = FixEdits.skipHorizontalSpace(text, comment.end(), lineEnd);
         }
-        return at == lineEnd ? new OwnLines(start, QuickFixes.afterLineBreak(text, lineEnd), commaBefore, commaAfter) : null;
+        return at == lineEnd ? new OwnLines(start, FixEdits.afterLineBreak(text, lineEnd), commaBefore, commaAfter) : null;
     }
 
     /**
@@ -403,7 +403,7 @@ final class AttributeFixes {
             SyntaxToken after = findCommaBetween(arguments, own.end(), next.offset());
             if (after != null) {
                 return List.of(lines, TextEdit.delete(after.offset(),
-                        QuickFixes.skipHorizontalSpace(text, after.end(), next.offset())));
+                        FixEdits.skipHorizontalSpace(text, after.end(), next.offset())));
             }
             SyntaxToken before = findCommaBetween(arguments, prev.end(), own.start());
             return before == null ? List.of(lines) : List.of(TextEdit.delete(before.offset(), before.end()), lines);
@@ -414,7 +414,7 @@ final class AttributeFixes {
             return List.of(lines);
         }
         return List.of(lines, TextEdit.delete(after.offset(),
-                QuickFixes.skipHorizontalSpace(text, after.end(), next.offset())));
+                FixEdits.skipHorizontalSpace(text, after.end(), next.offset())));
     }
 
     private static @Nullable SyntaxToken findCommaBetween(SyntaxNode parent, int from, int to) {
