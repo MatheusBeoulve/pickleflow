@@ -10,6 +10,8 @@ import org.springframework.test.context.event.ApplicationEvents;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -34,6 +36,20 @@ public class EventSteps {
     OrderShipped ship(OrderPlaced placed) {
         heard.add("ship " + placed.item());
         return new OrderShipped(placed.item());
+    }
+
+    @EventListener(condition = "#a0.item() == 'gift'")
+    @Order(2)
+    List<OrderShipped> wrap(OrderPlaced placed) {
+        heard.add("wrap " + placed.item());
+        return List.of(new OrderShipped(placed.item()), new OrderShipped(placed.item() + " card"));
+    }
+
+    @EventListener(condition = "#a0.item() == 'later'")
+    @Order(3)
+    CompletionStage<OrderShipped> promise(OrderPlaced placed) {
+        heard.add("promise " + placed.item());
+        return CompletableFuture.completedFuture(new OrderShipped(placed.item()));
     }
 
     @EventListener

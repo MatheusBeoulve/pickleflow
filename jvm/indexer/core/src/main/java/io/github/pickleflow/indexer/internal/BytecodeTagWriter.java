@@ -1,5 +1,6 @@
 package io.github.pickleflow.indexer.internal;
 
+import io.github.pickleflow.gherkin.model.tag.AttributeType;
 import io.github.pickleflow.gherkin.model.tag.TagAttribute;
 import io.github.pickleflow.gherkin.model.tag.TagType;
 import org.jboss.jandex.ClassInfo;
@@ -389,14 +390,14 @@ public final class BytecodeTagWriter {
                 mv.visitVarInsn(Opcodes.ALOAD, listSlot);
                 mv.visitVarInsn(Opcodes.ILOAD, idxSlot);
                 mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "get", "(I)Ljava/lang/Object;", true);
-                emitConvertValue(mv, implInternal, component);
+                emitConvertValue(mv, implInternal, component, declared);
                 mv.visitInsn(arrayStoreOpcode(component));
                 mv.visitIincInsn(idxSlot, 1);
                 mv.visitJumpInsn(Opcodes.GOTO, loop);
                 mv.visitLabel(end);
             } else {
                 mv.visitVarInsn(Opcodes.ALOAD, rawSlot);
-                emitConvertValue(mv, implInternal, type);
+                emitConvertValue(mv, implInternal, type, declared);
                 mv.visitVarInsn(storeOpcode(type), targetSlot);
                 nextSlot += AsmTypes.size(type);
             }
@@ -417,7 +418,11 @@ public final class BytecodeTagWriter {
         mv.visitEnd();
     }
 
-    private void emitConvertValue(MethodVisitor mv, String implInternal, Type type) {
+    /**
+     * Converts the value on the stack to {@code type}. An enum is known by the tag type, whose reader resolves it through
+     * the class path too: the index holds only the classes being indexed, not a JDK or library enum.
+     */
+    private void emitConvertValue(MethodVisitor mv, String implInternal, Type type, @Nullable TagAttribute declared) {
         if (type.kind() == Type.Kind.PRIMITIVE) {
             switch (type.asPrimitiveType().primitive()) {
                 case BOOLEAN -> {
@@ -464,8 +469,9 @@ public final class BytecodeTagWriter {
             return;
         }
         ClassInfo info = index.getClassByName(type.name());
-        if (info != null && info.isEnum()) {
-            String enumInternal = AsmTypes.internalName(info.name());
+        boolean declaredEnum = declared != null && declared.type().kind() == AttributeType.Kind.ENUM;
+        if (declaredEnum || (info != null && info.isEnum())) {
+            String enumInternal = AsmTypes.internalName(type.name());
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/String", "valueOf",
                     "(Ljava/lang/Object;)Ljava/lang/String;", false);
             mv.visitMethodInsn(Opcodes.INVOKESTATIC, enumInternal, "valueOf",

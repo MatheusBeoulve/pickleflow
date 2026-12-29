@@ -17,6 +17,8 @@ dependencies {
     testAnnotationProcessor(libs.micronaut.inject.java)
 
     testImplementation(project(":pickleflow-injection-tck"))
+    // @EventListener, for glue that listens as a step class does
+    testImplementation(libs.micronaut.context)
 }
 
 tasks.test {

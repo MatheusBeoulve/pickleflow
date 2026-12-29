@@ -62,6 +62,14 @@ Feature: Step classes other than the @SpringScenarios class use Spring
     When an order for "cake" is placed
     Then a step class's @EventListener methods heard, in order, "ship cake, shipped cake, cake"
 
+  Scenario: Each event of a collection a listener returns is published in turn
+    When an order for "gift" is placed
+    Then a step class's @EventListener methods heard, in order, "wrap gift, shipped gift, shipped gift card, gift"
+
+  Scenario: The event a listener's completion stage gives is published once it completes
+    When an order for "later" is placed
+    Then a step class's @EventListener methods heard, in order, "promise later, shipped later, later"
+
   Scenario: A test transaction rolls back one scenario's writes
     Given no orders are stored
     When an order for "tea" is placed
