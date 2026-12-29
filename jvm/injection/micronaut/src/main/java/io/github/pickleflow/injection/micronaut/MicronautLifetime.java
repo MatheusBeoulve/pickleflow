@@ -1,5 +1,6 @@
 package io.github.pickleflow.injection.micronaut;
 
+import io.micronaut.context.ApplicationContext;
 import io.micronaut.context.exceptions.NoSuchBeanException;
 import io.micronaut.context.exceptions.NonUniqueBeanException;
 import io.micronaut.context.scope.BeanCreationContext;
