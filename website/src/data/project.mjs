@@ -717,6 +717,13 @@ public class ReceiptSteps {
           environment: "Ubuntu · Java 21 (Temurin) · Maven Local",
           summary:
             "Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm examples and integration suites on both Cucumber 7.20.1 + JUnit 5.10.2 (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) and Cucumber 8.1.0 + JUnit 6.1.3 (calculator, Spring, and Guice) via .github/compat/run-compat.sh."
+        },
+        {
+          id: "cucumber-own-build",
+          name: "Cucumber Own Build",
+          environment: "Ubuntu · Java 21 (Temurin) · Maven · Docker",
+          summary:
+            "Runs a real project's own Maven build, its files unchanged, on Cucumber and then on PickleFlow through a CI-only Maven core extension (.github/compat/run-own-build.sh), and compares each scenario's status module by module but for the target's known differences: Decathlon/tzatziki (Cucumber 8, JUnit 6, Spring Boot 4, Testcontainers)."
         }
       ],
       compatMatrix: [

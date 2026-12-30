@@ -44,13 +44,22 @@ public final class CucumberAdapters {
     private CucumberAdapters() {}
 
     /**
-     * Converts a PickleFlow {@link DataTable} into Cucumber's {@link io.cucumber.datatable.DataTable}.
+     * Converts a PickleFlow {@link DataTable} into Cucumber's {@link io.cucumber.datatable.DataTable}, an empty cell
+     * becoming {@code null} as Cucumber's runner makes it.
      *
      * @param table PickleFlow data table
      * @return Cucumber data table
      */
     public static io.cucumber.datatable.DataTable toDataTable(DataTable table) {
-        return io.cucumber.datatable.DataTable.create(table.asLists(), TABLE_CONVERTER);
+        List<List<@Nullable String>> cells = new ArrayList<>();
+        for (List<String> row : table.asLists()) {
+            List<@Nullable String> cucumberRow = new ArrayList<>(row.size());
+            for (String cell : row) {
+                cucumberRow.add(cell.isEmpty() ? null : cell);
+            }
+            cells.add(cucumberRow);
+        }
+        return io.cucumber.datatable.DataTable.create(cells, TABLE_CONVERTER);
     }
 
     /**
@@ -61,7 +70,7 @@ public final class CucumberAdapters {
      * @return the table as a map
      */
     public static Map<String, String> toStringMap(DataTable table) {
-        return table.asMap();
+        return toDataTable(table).asMap();
     }
 
     /**
@@ -72,7 +81,7 @@ public final class CucumberAdapters {
      * @return all cells in row order
      */
     public static List<String> toStringList(DataTable table) {
-        return table.asList();
+        return toDataTable(table).asList();
     }
 
     /**
@@ -83,7 +92,7 @@ public final class CucumberAdapters {
      * @return the table rows as maps
      */
     public static List<Map<String, String>> toListOfStringMaps(DataTable table) {
-        return table.asMaps();
+        return toDataTable(table).asMaps();
     }
 
     /**
@@ -94,7 +103,7 @@ public final class CucumberAdapters {
      * @return the table rows as lists
      */
     public static List<List<String>> toListOfStringLists(DataTable table) {
-        return table.asLists();
+        return toDataTable(table).asLists();
     }
 
     /**
@@ -105,6 +114,26 @@ public final class CucumberAdapters {
      */
     public static io.cucumber.docstring.DocString toDocString(DocString docString) {
         return io.cucumber.docstring.DocString.create(docString.content(), docString.contentType());
+    }
+
+    /**
+     * A table as Cucumber passes it to an {@code Object} parameter: its own {@link io.cucumber.datatable.DataTable}.
+     *
+     * @param table the step's table
+     * @return Cucumber's data table, as an {@code Object}
+     */
+    public static Object toDataTableObject(DataTable table) {
+        return toDataTable(table);
+    }
+
+    /**
+     * A DocString as Cucumber passes it to an {@code Object} parameter: its own {@link io.cucumber.docstring.DocString}.
+     *
+     * @param docString the step's DocString
+     * @return Cucumber's doc string, as an {@code Object}
+     */
+    public static Object toDocStringObject(DocString docString) {
+        return toDocString(docString);
     }
 
     /**

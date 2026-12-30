@@ -1,5 +1,7 @@
 package io.github.pickleflow.it.cucumberparity;
 
+import io.cucumber.datatable.DataTable;
+import io.cucumber.docstring.DocString;
 import io.cucumber.java.DataTableType;
 import io.cucumber.java.DefaultParameterTransformer;
 import io.cucumber.java.DocStringType;
@@ -50,6 +52,9 @@ public class ConversionSteps {
     public Object transform(String value, Type to) {
         if (to == Duration.class) {
             return Duration.ofSeconds(Long.parseLong(value));
+        }
+        if (to == int.class || to == Integer.class) {
+            return Integer.parseInt(value) + 1000;
         }
         throw new IllegalArgumentException("no transformer to " + to);
     }
@@ -114,6 +119,29 @@ public class ConversionSteps {
         received.add(wait.toString());
     }
 
+    @Given("a block of anything:")
+    public void anything(Object block) {
+        String content = block instanceof DataTable table ? table.cells().toString()
+                : block instanceof DocString docString ? docString.getContent() : "?";
+        received.add(block.getClass().getSimpleName() + ":" + content);
+    }
+
+    // a group of int's own pattern too: Cucumber takes no regex group as a built-in type
+    @Given("^a tally of (\\d+)$")
+    public void tally(int count) {
+        received.add("tally " + count);
+    }
+
+    @Given("^a total of ([\\d]+)$")
+    public void total(int count) {
+        received.add("total " + count);
+    }
+
+    @Given("an anonymous count of {}")
+    public void anonymousCount(int count) {
+        received.add("anonymous " + count);
+    }
+
     @Given("^a regex wait of (\\d+) seconds$")
     public void regexWait(Duration wait) {
         received.add(wait.toString());
@@ -152,6 +180,11 @@ public class ConversionSteps {
     @Given("the records:")
     public void records(List<Map<String, String>> records) {
         received.add(records.toString());
+    }
+
+    @Given("the cells:")
+    public void cells(List<String> cells) {
+        received.add(cells.toString());
     }
 
     @Given("the settings:")

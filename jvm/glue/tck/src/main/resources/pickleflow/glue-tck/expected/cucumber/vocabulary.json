@@ -252,7 +252,9 @@
     {
       "kind": "DEFAULT",
       "type": "Object",
-      "steps": []
+      "steps": [
+        "tck.cucumber.CukeSteps#done"
+      ]
     }
   ]
 }

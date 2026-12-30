@@ -1,0 +1,14 @@
+# Scenarios of Decathlon/tzatziki whose status differs between Cucumber and PickleFlow, as
+# compare-scenario-status.py prints them. Each must still differ: remove a line once PickleFlow catches up.
+
+# _examples: tzatziki reads the scenario's example row out of Cucumber's private event bus by reflection
+# (ObjectSteps#getExamples), which PickleFlow does not have, so it is empty.
+tzatziki-core com/decathlon/tzatziki/steps/objects.feature:577: Cucumber passed, PickleFlow failed "we can template recursively from scenario examples"
+tzatziki-core com/decathlon/tzatziki/steps/scenario-with-background.feature:15: Cucumber passed, PickleFlow failed "test 1 and 2"
+tzatziki-core com/decathlon/tzatziki/steps/scenario-with-background.feature:16: Cucumber passed, PickleFlow failed "test 1 and 2"
+tzatziki-core com/decathlon/tzatziki/steps/scenario-with-background.feature:24: Cucumber passed, PickleFlow failed "test 3 and 4"
+tzatziki-core com/decathlon/tzatziki/steps/scenario-with-background.feature:25: Cucumber passed, PickleFlow failed "test 3 and 4"
+
+# The feature expects log lines from the thread "main", Cucumber's one thread; PickleFlow runs scenarios on threads
+# of their own.
+tzatziki-logback com/decathlon/tzatziki/steps/logger.feature:65: Cucumber passed, PickleFlow failed "we can assert the content of the logs (log in JSON)"

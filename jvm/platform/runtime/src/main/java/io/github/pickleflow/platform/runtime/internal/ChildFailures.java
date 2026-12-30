@@ -6,22 +6,31 @@ import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Predicate;
 
 import static io.github.pickleflow.platform.runtime.internal.EngineRun.suppress;
 
 /**
  * The children of a container that failed, are pending, or were skipped by what they threw, in the order they
- * ended.
+ * ended; but not those skipped alone, which end only themselves.
  */
 final class ChildFailures {
     private @Nullable Throwable firstFailed;
     private @Nullable Throwable firstPending;
     private @Nullable Throwable firstSkipped;
     private final List<Throwable> others = new ArrayList<>();
+    private final Predicate<Throwable> skipsAlone;
+
+    /**
+     * @param skipsAlone whether a failure that skipped a child skips only that child
+     */
+    ChildFailures(Predicate<Throwable> skipsAlone) {
+        this.skipsAlone = skipsAlone;
+    }
 
     synchronized void record(Result result) {
         Throwable failure = result.failure();
-        if (failure == null) {
+        if (failure == null || (result.status() == Status.SKIPPED && skipsAlone.test(failure))) {
             return;
         }
         if (result.status() == Status.FAILED && firstFailed == null) {

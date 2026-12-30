@@ -100,12 +100,16 @@ public final class CucumberGlueDialect implements GlueDialect {
     private static final TypeAdapter DATA_TABLE_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDataTable");
     private static final TypeAdapter DOC_STRING_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocString");
     private static final TypeAdapter DOC_STRING_CONTENT_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocStringContent");
+    // the adapter's return type is the parameter's in the call made to it
+    private static final TypeAdapter DATA_TABLE_OBJECT_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDataTableObject");
+    private static final TypeAdapter DOC_STRING_OBJECT_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toDocStringObject");
     private static final TypeAdapter STRING_MAP_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toStringMap");
     private static final TypeAdapter STRING_LIST_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "toStringList");
     private static final TypeAdapter STRING_MAP_LIST_ADAPTER =
             new TypeAdapter(ADAPTERS_CLASS, "toListOfStringMaps");
     private static final TypeAdapter STRING_LIST_LIST_ADAPTER =
             new TypeAdapter(ADAPTERS_CLASS, "toListOfStringLists");
+    private static final String OBJECT = "java.lang.Object";
     private static final TypeAdapter DEFAULT_CONVERTER_ADAPTER = new TypeAdapter(ADAPTERS_CLASS, "convertDefault");
     private static final TypeAdapter DEFAULT_STRING_TRANSFORMER_ADAPTER =
             new TypeAdapter(ADAPTERS_CLASS, "convertDefaultString");
@@ -230,6 +234,10 @@ public final class CucumberGlueDialect implements GlueDialect {
         if (erased(parameterType).equals(CUCUMBER_DATA_TABLE)) {
             return DATA_TABLE_ADAPTER;
         }
+        // as Cucumber does, an Object takes Cucumber's DataTable
+        if (erased(parameterType).equals(OBJECT)) {
+            return DATA_TABLE_OBJECT_ADAPTER;
+        }
         if (isStringMap(parameterType)) {
             return STRING_MAP_ADAPTER;
         }
@@ -251,6 +259,8 @@ public final class CucumberGlueDialect implements GlueDialect {
             case CUCUMBER_DOC_STRING -> DOC_STRING_ADAPTER;
             // as Cucumber does, a String takes a DocString's text
             case "java.lang.String" -> DOC_STRING_CONTENT_ADAPTER;
+            // and an Object Cucumber's DocString
+            case OBJECT -> DOC_STRING_OBJECT_ADAPTER;
             default -> null;
         };
     }

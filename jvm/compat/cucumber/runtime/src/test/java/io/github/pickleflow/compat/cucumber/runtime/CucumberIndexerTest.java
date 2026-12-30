@@ -700,6 +700,10 @@ class CucumberIndexerTest {
                                 if (toValueType == double.class || toValueType == Double.class) {
                                     return Double.parseDouble(String.valueOf(fromValue));
                                 }
+                                // Cucumber gives the transformer every regex group, an int's too
+                                if (toValueType == int.class || toValueType == Integer.class) {
+                                    return Integer.parseInt(String.valueOf(fromValue));
+                                }
                                 if (toValueType == Item.class && fromValue instanceof Map<?, ?> row) {
                                     return new Item(
                                             String.valueOf(row.get("name")),
@@ -891,6 +895,10 @@ class CucumberIndexerTest {
                                 }
                                 if (to == Money.class) {
                                     return new Money(from);
+                                }
+                                // Cucumber gives the transformer every regex group, an int's too
+                                if (to == int.class) {
+                                    return Integer.parseInt(from);
                                 }
                                 throw new IllegalArgumentException("parameter " + to);
                             }
@@ -1240,5 +1248,49 @@ class CucumberIndexerTest {
         assertThat(compilation.messages(Diagnostic.Kind.ERROR))
                 .anyMatch(msg -> msg.contains("parameter 'wait' is java.time.Duration, which {word} cannot become")
                         && msg.contains("converts only anonymous ones, such as {}"));
+    }
+
+    @Test
+    void passesCucumbersOwnTableOrDocStringToABlockOfTypeObject() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp.resolve("object-block"))
+                .feature("features/blocks.feature", """
+                        Feature: Blocks
+                          Scenario: Either block
+                            Given a block:
+                              | a | |
+                            And a block:
+                              \"""
+                              text
+                              \"""
+                        """)
+                .source("blocks.Steps", """
+                        package blocks;
+
+                        import io.cucumber.datatable.DataTable;
+                        import io.cucumber.docstring.DocString;
+                        import io.cucumber.java.en.Given;
+
+                        import java.util.ArrayList;
+                        import java.util.List;
+
+                        public class Steps {
+                            public static final List<String> RECEIVED = new ArrayList<>();
+
+                            @Given("a block:")
+                            public void block(Object block) {
+                                RECEIVED.add(block instanceof DataTable table ? "table " + table.cells()
+                                        : block instanceof DocString docString ? "doc " + docString.getContent()
+                                        : String.valueOf(block));
+                            }
+                        }
+                        """)
+                .compile();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR)).isEmpty();
+        List<Event> events = new ArrayList<>();
+        Result result = compilation.run(events);
+        assertThat(result.status()).as("events=%s", events).isEqualTo(Status.PASSED);
+        Class<?> steps = Class.forName("blocks.Steps", true, compilation.loader());
+        // an empty cell is null, as Cucumber's runner makes it
+        assertThat(steps.getField("RECEIVED").get(null)).hasToString("[table [[a, null]], doc text]");
     }
 }

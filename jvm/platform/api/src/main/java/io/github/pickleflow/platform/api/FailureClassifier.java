@@ -9,7 +9,8 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>The engine asks the classifiers, in turn, about each failure but a {@link PendingException}, which is always
  * pending; the first answer is taken, and with none the node fails. The node ends with what was thrown, which reports
- * show as it is.</p>
+ * show as it is. A skip stops what a failure stops, unless the classifier that skipped it tells that it
+ * {@linkplain #skipsAlone(Throwable) skips alone}.</p>
  *
  * <pre>{@code
  * public final class AbortedFailures implements FailureClassifier {
@@ -37,4 +38,17 @@ public interface FailureClassifier {
      *         taken as {@link Status#FAILED}, as a failure never passes
      */
     @Nullable Status classify(Throwable failure);
+
+    /**
+     * Whether a failure this classifier skips skips only the node that threw it, such as a step another library skips
+     * on a condition: the nodes after it run on, and its parent ends as it would had it passed. Otherwise a skip, as a
+     * failure, stops its parent's other children where that parent stops on a child's failure.
+     *
+     * @param failure what a node threw, which {@link #classify(Throwable)} of this classifier skips
+     * @return {@code true} when it skips only that node; {@code false} by default
+     * @since 0.1.0
+     */
+    default boolean skipsAlone(Throwable failure) {
+        return false;
+    }
 }

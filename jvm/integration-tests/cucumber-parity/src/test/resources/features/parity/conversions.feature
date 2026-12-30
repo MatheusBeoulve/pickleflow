@@ -51,3 +51,33 @@ Feature: How step arguments are converted
       | mode  | fast |
       | level | 9    |
     Then the steps received "[[a, b], [1, 2]] [{name=Ana, role=admin}] {level=9, mode=fast}"
+
+  Scenario: A block of type Object takes Cucumber's own DataTable or DocString
+    Given a block of anything:
+      | a | b |
+    And a block of anything:
+      """
+      text
+      """
+    Then the steps received "DataTable:[[a, b]] DocString:text"
+
+  Scenario: An empty table cell is null in every table Cucumber passes
+    Given the rows:
+      | a | |
+    And the records:
+      | name | role |
+      | Ana  |      |
+    And the settings:
+      | mode |  |
+    And the cells:
+      | x |
+      |   |
+    And a block of anything:
+      | | y |
+    Then the steps received "[[a, null]] [{name=Ana, role=null}] {mode=null} [x, null] DataTable:[[null, y]]"
+
+  Scenario: The default parameter transformer takes every regex group and {} before built-in conversions
+    Given a tally of 5
+    And a total of 5
+    And an anonymous count of 5
+    Then the steps received "tally 1005 total 1005 anonymous 1005"

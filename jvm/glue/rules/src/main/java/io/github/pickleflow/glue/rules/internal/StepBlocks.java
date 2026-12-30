@@ -88,7 +88,9 @@ final class StepBlocks<C, M, A> {
         Converter<C, M> docDefault = visible.defaults().forDocString();
 
         StepType.Argument argument;
-        if (isDataTable) {
+        if (isDataTable && isDocString && !transpose) {
+            argument = StepType.Argument.ANY;
+        } else if (isDataTable) {
             argument = StepType.Argument.DATA_TABLE;
         } else if (isDocString) {
             argument = transpose ? null : StepType.Argument.DOC_STRING;
@@ -110,6 +112,11 @@ final class StepBlocks<C, M, A> {
         if (argument == null) {
             reportUnresolved(owner, method, lastIndex, pattern, type, isDocString, transpose);
             return null;
+        }
+        if (isDataTable && isDocString && !transpose) {
+            // a type both a table and a DocString are adapted to, such as Cucumber's Object, takes either as it is
+            return new Resolution<>(Block.ANY, new TableConversion<>(false, tableConverter, null, tableAdapter),
+                    new DocConversion<>(true, List.of(), null, docAdapter));
         }
         if (isDataTable) {
             return new Resolution<>(Block.DATA_TABLE,

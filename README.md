@@ -389,6 +389,7 @@ Every push to `main`, pull request targeting `main`, and manual `workflow_dispat
 | **IntelliJ Plugins (Check, IT & Verifier)** | Ubuntu · Java 21 (Temurin) | Runs check, integrationTest, and verifyPlugin for both :pickleflow-intellij-gherkin and :pickleflow-intellij-java against IntelliJ Platform 2024.3 and 2025.2, with each plugin's 80% new-code coverage gate over its unit and IDE tests, uploading verifier reports. |
 | **Qodana** | Ubuntu · Java 21 · jetbrains/qodana-jvm-community:2025.2 | Runs JetBrains Qodana static analysis with the qodana.recommended profile (qodana.yaml); ./gradlew qodana runs the same locally, and the repository's pre-push hook (.githooks) runs it before every push. |
 | **Cucumber Compat Matrix** | Ubuntu · Java 21 (Temurin) · Maven Local | Publishes PickleFlow artifacts to Maven Local and executes upstream cucumber/cucumber-jvm examples and integration suites on both Cucumber 7.20.1 + JUnit 5.10.2 (JUnit 5, JUnit 4, CLI, Spring, Guice, and Jakarta CDI) and Cucumber 8.1.0 + JUnit 6.1.3 (calculator, Spring, and Guice) via .github/compat/run-compat.sh. |
+| **Cucumber Own Build** | Ubuntu · Java 21 (Temurin) · Maven · Docker | Runs a real project's own Maven build, its files unchanged, on Cucumber and then on PickleFlow through a CI-only Maven core extension (.github/compat/run-own-build.sh), and compares each scenario's status module by module but for the target's known differences: Decathlon/tzatziki (Cucumber 8, JUnit 6, Spring Boot 4, Testcontainers). |
 
 ### Cucumber Compatibility Matrix
 

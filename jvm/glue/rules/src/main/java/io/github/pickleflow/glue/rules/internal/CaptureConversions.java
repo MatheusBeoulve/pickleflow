@@ -73,7 +73,8 @@ final class CaptureConversions {
 
     /**
      * How the capture of {@code placeholder} becomes a parameter of {@code type}: by the parameter type declared for
-     * it, as the String it is, parsed when a built-in type's value fits, else by the default converter.
+     * it, as the String it is, by a default converter of step captures when it is anonymous, parsed when a built-in
+     * type's value fits, else by the default converter.
      *
      * @return how, or {@code null} when it cannot
      */
@@ -91,6 +92,12 @@ final class CaptureConversions {
                 .map(ParameterTypeSchema::type)
                 .findFirst()
                 .orElse("");
+        boolean anonymous = isAnonymous(placeholder, declaredType);
+        Converter<C, M> captureDefault = visible.defaults().parameter();
+        if (declared == null && anonymous && captureDefault != null) {
+            // as Cucumber's default parameter transformer takes an anonymous capture before any built-in conversion
+            return new Conversion.Defaulted<>(captureDefault, index);
+        }
         if (declared == null) {
             Map<String, String> parsers = PARSERS.get(declaredType);
             String call = parsers != null ? parsers.get(JvmTypes.erased(type)) : null;
@@ -98,7 +105,7 @@ final class CaptureConversions {
                 return new Conversion.Parsed<>(call);
             }
         }
-        Converter<C, M> fallback = visible.defaults().forCapture(isAnonymous(placeholder, declaredType));
+        Converter<C, M> fallback = visible.defaults().forCapture(anonymous);
         return fallback != null ? new Conversion.Defaulted<>(fallback, index) : null;
     }
 

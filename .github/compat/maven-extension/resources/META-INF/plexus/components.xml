@@ -1,0 +1,9 @@
+<component-set>
+  <components>
+    <component>
+      <role>org.apache.maven.AbstractMavenLifecycleParticipant</role>
+      <role-hint>pickleflow-swap</role-hint>
+      <implementation>io.github.pickleflow.compat.maven.PickleFlowSwap</implementation>
+    </component>
+  </components>
+</component-set>

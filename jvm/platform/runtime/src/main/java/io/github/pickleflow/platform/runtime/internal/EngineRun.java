@@ -285,7 +285,7 @@ public final class EngineRun {
 
     private void runChildren(Container container, Lifetime lifetime, Hold hold) throws Throwable {
         boolean stop = container.onChildFailure() == OnChildFailure.STOP;
-        ChildFailures failures = new ChildFailures();
+        ChildFailures failures = new ChildFailures(this::skipsAlone);
         int limit = hold == Hold.EXCLUSIVE ? 1 : container.parallelism() == 0 ? defaultParallelism : container.parallelism();
         if (limit == 1) {
             for (Node child : container.children()) {
@@ -392,6 +392,26 @@ public final class EngineRun {
             }
         }
         return Status.FAILED;
+    }
+
+    /**
+     * Whether {@code failure}, which skipped a node, skips only that node: as the classifier that answered for it
+     * tells, and not when that classifier fails telling, which leaves the skip to stop what a failure stops.
+     */
+    boolean skipsAlone(Throwable failure) {
+        for (FailureClassifier classifier : classifiers) {
+            try {
+                Status status = classifier.classify(failure);
+                if (status != null) {
+                    return status == Status.SKIPPED && classifier.skipsAlone(failure);
+                }
+            } catch (VirtualMachineError e) {
+                throw e;
+            } catch (Throwable e) {
+                return false;
+            }
+        }
+        return false;
     }
 
     /**

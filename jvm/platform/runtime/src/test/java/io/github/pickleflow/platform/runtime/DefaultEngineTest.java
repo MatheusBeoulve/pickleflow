@@ -15,6 +15,7 @@ import io.github.pickleflow.platform.api.Descriptor;
 import io.github.pickleflow.platform.api.Event;
 import io.github.pickleflow.platform.api.EventListener;
 import io.github.pickleflow.platform.api.Execution;
+import io.github.pickleflow.platform.api.FailureClassifier;
 import io.github.pickleflow.platform.api.Finished;
 import io.github.pickleflow.platform.api.Leaf;
 import io.github.pickleflow.platform.api.Lock;
@@ -675,6 +676,67 @@ class DefaultEngineTest {
             assertThat(events.completed("first").result().failure()).isSameAs(assumption);
             assertThat(events.completed("second").result().status()).isEqualTo(Status.SKIPPED);
             assertThat(events.completed("second").result().failure()).isNull();
+        }
+
+        @Test
+        void aSkipAClassifierTellsSkipsAloneEndsOnlyItsNodeAndTheContainerRunsOnAndPasses() {
+            IllegalStateException guard = new IllegalStateException("guard");
+            FailureClassifier alone = new FailureClassifier() {
+                @Override
+                public @Nullable Status classify(Throwable failure) {
+                    return "guard".equals(failure.getMessage()) ? Status.SKIPPED : null;
+                }
+
+                @Override
+                public boolean skipsAlone(Throwable failure) {
+                    return "guard".equals(failure.getMessage());
+                }
+            };
+            DefaultEngine classifying = new DefaultEngine(4, CLOCK, List.of(alone));
+
+            Result result = classifying.run(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("first", lifetime -> {
+                        throw guard;
+                    }), leaf("second", PASS)), run, events);
+            Result failed = classifying.run(container("failing", null, 1, OnChildFailure.STOP,
+                    leaf("skipped", lifetime -> {
+                        throw guard;
+                    }), leaf("broken", fail("broken")), leaf("after", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.PASSED);
+            assertThat(result.failure()).isNull();
+            assertThat(events.completed("first").result().status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.completed("first").result().failure()).isSameAs(guard);
+            assertThat(events.completed("second").result().status()).isEqualTo(Status.PASSED);
+            assertThat(failed.status()).isEqualTo(Status.FAILED);
+            assertThat(events.completed("after").result().status()).isEqualTo(Status.SKIPPED);
+        }
+
+        @Test
+        void aClassifierThatFailsTellingIfASkipIsAloneLeavesItStopping() {
+            IllegalStateException guard = new IllegalStateException("guard");
+            FailureClassifier broken = new FailureClassifier() {
+                @Override
+                public @Nullable Status classify(Throwable failure) {
+                    return Status.SKIPPED;
+                }
+
+                @Override
+                public boolean skipsAlone(Throwable failure) {
+                    throw new IllegalStateException("classifier");
+                }
+            };
+            DefaultEngine classifying = new DefaultEngine(4, CLOCK, List.of(broken));
+
+            Result result = classifying.run(container("scenario", null, 1, OnChildFailure.STOP,
+                    leaf("first", lifetime -> {
+                        throw guard;
+                    }), leaf("second", PASS)), run, events);
+
+            assertThat(result.status()).isEqualTo(Status.SKIPPED);
+            assertThat(result.failure()).isSameAs(guard);
+            assertThat(events.completed("first").result().status()).isEqualTo(Status.SKIPPED);
+            assertThat(events.completed("second").result().status()).isEqualTo(Status.SKIPPED);
         }
 
         @Test
