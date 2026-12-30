@@ -1204,4 +1204,41 @@ class CucumberIndexerTest {
         Class<?> steps = Class.forName("vehicle.Steps", true, compilation.loader());
         assertThat(steps.getField("last").get(null)).isEqualTo("blue:car");
     }
+
+    @Test
+    void appliesTheDefaultParameterTransformerToAnonymousParametersOnlyAsCucumberDoes() throws Exception {
+        CucumberCompilation compilation = new CucumberCompilation(temp)
+                .feature("features/waits.feature", """
+                        Feature: Waits
+                          Scenario: A named parameter type is no anonymous one
+                            Given a wait of 30 seconds
+                        """)
+                .source("waits.WaitSteps", """
+                        package waits;
+
+                        import io.cucumber.java.DefaultParameterTransformer;
+                        import io.cucumber.java.en.Given;
+
+                        import java.lang.reflect.Type;
+                        import java.time.Duration;
+
+                        public class WaitSteps {
+                            @DefaultParameterTransformer
+                            public Object transform(String value, Type to) {
+                                return Duration.ofSeconds(Long.parseLong(value));
+                            }
+
+                            @Given("a wait of {word} seconds")
+                            public void waitFor(Duration wait) {
+                            }
+                        }
+                        """)
+                .compile();
+
+        // Cucumber fails the step when it runs: {word} makes a String, which it does not transform
+        assertThat(compilation.success()).isFalse();
+        assertThat(compilation.messages(Diagnostic.Kind.ERROR))
+                .anyMatch(msg -> msg.contains("parameter 'wait' is java.time.Duration, which {word} cannot become")
+                        && msg.contains("converts only anonymous ones, such as {}"));
+    }
 }

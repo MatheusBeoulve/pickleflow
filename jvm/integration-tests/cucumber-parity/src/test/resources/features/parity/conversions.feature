@@ -8,11 +8,12 @@ Feature: How step arguments are converted
     And the text "quoted text" and bare-word
     Then the steps received "7|-12|300000|9000000000|123456789012345678901234567890 8|-13|400000|9100000000 1.5|-2.25|3.14159265358979323846 4.5|-5.75 quoted text|bare-word"
 
-  Scenario: Declared parameter types and the default parameter transformer
+  Scenario: Declared parameter types, and the default parameter transformer for anonymous parameters and regex groups
     Given the grade B+
     And the share 42%
     And a wait of 30 seconds
-    Then the steps received "B+ 42 PT30S"
+    And a regex wait of 45 seconds
+    Then the steps received "B+ 42 PT30S PT45S"
 
   Scenario: Doc strings as text, as a DocString and by a declared type
     Given the plain text:

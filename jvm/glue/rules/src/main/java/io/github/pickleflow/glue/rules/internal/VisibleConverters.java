@@ -3,6 +3,7 @@ package io.github.pickleflow.glue.rules.internal;
 import io.github.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.github.pickleflow.gherkin.model.step.StepMatcher;
 import io.github.pickleflow.glue.model.api.Converter;
+import io.github.pickleflow.glue.model.api.DefaultKind;
 import io.github.pickleflow.glue.model.api.Reach;
 import io.github.pickleflow.glue.rules.JvmTypes;
 import io.github.pickleflow.glue.rules.Reaches;
@@ -39,8 +40,12 @@ record VisibleConverters<C, M>(List<Converter<C, M>> visibleConverters,
     record Defaults<C, M>(@Nullable Converter<C, M> any, @Nullable Converter<C, M> parameter,
                           @Nullable Converter<C, M> tableEntry, @Nullable Converter<C, M> tableCell) {
 
-        @Nullable Converter<C, M> forCapture() {
-            return parameter != null ? parameter : any;
+        /**
+         * @param anonymous whether the capture is anonymous, which only a default of {@link DefaultKind#PARAMETER}
+         *                  converts, as Cucumber's default parameter transformer converts only those
+         */
+        @Nullable Converter<C, M> forCapture(boolean anonymous) {
+            return anonymous && parameter != null ? parameter : any;
         }
 
         @Nullable Converter<C, M> forDocString() {

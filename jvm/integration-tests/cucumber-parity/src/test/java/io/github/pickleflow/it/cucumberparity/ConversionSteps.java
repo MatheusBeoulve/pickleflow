@@ -114,6 +114,11 @@ public class ConversionSteps {
         received.add(wait.toString());
     }
 
+    @Given("^a regex wait of (\\d+) seconds$")
+    public void regexWait(Duration wait) {
+        received.add(wait.toString());
+    }
+
     @Given("the plain text:")
     public void plainText(String text) {
         received.add(text.replace('\n', '/'));

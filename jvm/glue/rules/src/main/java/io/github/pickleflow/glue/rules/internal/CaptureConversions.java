@@ -86,19 +86,27 @@ final class CaptureConversions {
         if (JvmTypes.is(type, "java.lang.String")) {
             return new Conversion.Raw<>();
         }
+        String declaredType = visible.parameterTypes().stream()
+                .filter(pt -> pt.placeholder().equals(placeholder))
+                .map(ParameterTypeSchema::type)
+                .findFirst()
+                .orElse("");
         if (declared == null) {
-            String declaredType = visible.parameterTypes().stream()
-                    .filter(pt -> pt.placeholder().equals(placeholder))
-                    .map(ParameterTypeSchema::type)
-                    .findFirst()
-                    .orElse("");
             Map<String, String> parsers = PARSERS.get(declaredType);
             String call = parsers != null ? parsers.get(JvmTypes.erased(type)) : null;
             if (call != null) {
                 return new Conversion.Parsed<>(call);
             }
         }
-        Converter<C, M> fallback = visible.defaults().forCapture();
+        Converter<C, M> fallback = visible.defaults().forCapture(isAnonymous(placeholder, declaredType));
         return fallback != null ? new Conversion.Defaulted<>(fallback, index) : null;
+    }
+
+    /**
+     * Whether a capture is anonymous: a regular expression's group, or the anonymous parameter type's, which declares
+     * no type of its own.
+     */
+    static boolean isAnonymous(String placeholder, String declaredType) {
+        return placeholder.isEmpty() || declaredType.equals(ParameterTypeSchema.ANY);
     }
 }

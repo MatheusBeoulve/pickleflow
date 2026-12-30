@@ -204,7 +204,10 @@ public final class StepReader<C, M, A> {
                 reading.report(JvmProblem.STEP_PARAMETER_UNCONVERTIBLE, owner, method,
                         "parameter '" + paramName + "' is " + JvmTypes.display(paramType) + ", which "
                         + (captures.get(i).isEmpty() ? "a regular expression group (a String)" : captures.get(i))
-                        + " cannot become without a @DefaultConverter", Map.of(PARAMETER, paramName));
+                        + " cannot become without a @DefaultConverter"
+                        + (visible.defaults().parameter() != null
+                                ? ": a default converter of step captures converts only anonymous ones, such as {}"
+                                : ""), Map.of(PARAMETER, paramName));
                 return null;
             }
             conversions.add(conversion);
