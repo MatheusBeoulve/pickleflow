@@ -9,8 +9,10 @@ import org.apache.maven.project.MavenProject;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,18 +39,36 @@ public final class PickleFlowSwap extends AbstractMavenLifecycleParticipant {
         }
         Set<String> skipped = new HashSet<>(Arrays.asList(
                 session.getUserProperties().getProperty("pickleflow.compat.skip", "").split(",")));
+        Map<String, MavenProject> modules = new HashMap<>();
+        for (MavenProject project : session.getProjects()) {
+            modules.put(project.getGroupId() + ":" + project.getArtifactId(), project);
+        }
         for (MavenProject project : session.getProjects()) {
             if ("pom".equals(project.getPackaging()) || skipped.contains(project.getArtifactId())) {
                 continue;
             }
-            swap(project, version);
+            swap(project, version, usesCucumberSpring(project, modules, new HashSet<>()));
         }
     }
 
-    private static void swap(MavenProject project, String version) {
+    /** Whether a module depends on cucumber-spring, itself or through the build's other modules. */
+    private static boolean usesCucumberSpring(MavenProject project, Map<String, MavenProject> modules,
+                                              Set<String> seen) {
+        for (Dependency dependency : project.getDependencies()) {
+            if (CUCUMBER_SPRING.equals(dependency.getArtifactId())) {
+                return true;
+            }
+            String key = dependency.getGroupId() + ":" + dependency.getArtifactId();
+            MavenProject module = modules.get(key);
+            if (module != null && seen.add(key) && usesCucumberSpring(module, modules, seen)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void swap(MavenProject project, String version, boolean spring) {
         boolean hasTests = new File(project.getBasedir(), "src/test").isDirectory();
-        boolean spring = project.getDependencies().stream()
-                .anyMatch(dependency -> CUCUMBER_SPRING.equals(dependency.getArtifactId()));
         if (hasTests) {
             project.getModel().addDependency(dependency("pickleflow-starter-standalone-junit5", version, "test"));
             project.getModel().addDependency(dependency("pickleflow-compat-cucumber-runtime", version, "test"));

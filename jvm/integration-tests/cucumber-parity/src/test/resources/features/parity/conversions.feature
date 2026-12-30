@@ -81,3 +81,7 @@ Feature: How step arguments are converted
     And a total of 5
     And an anonymous count of 5
     Then the steps received "tally 1005 total 1005 anonymous 1005"
+
+  Scenario: Integers widen to float and double parameters as reflection widens them
+    Given the widened numbers 3 15 12 and 1.5
+    Then the steps received "3.0|15.0|12.0|1.5"

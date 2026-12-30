@@ -12,16 +12,20 @@ import java.util.Map;
 /** How a step's capture becomes the value of its parameter. */
 final class CaptureConversions {
 
-    private static final Map<String, String> INTEGERS = Map.of(
-            "byte", "Byte.parseByte",
-            "java.lang.Byte", "Byte.valueOf",
-            "short", "Short.parseShort",
-            "java.lang.Short", "Short.valueOf",
-            "int", "Integer.parseInt",
-            "java.lang.Integer", "Integer.valueOf",
-            "long", "Long.parseLong",
-            "java.lang.Long", "Long.valueOf",
-            "java.math.BigInteger", "new java.math.BigInteger");
+    // An integer capture also widens to float and double, as reflection widens the Integer Cucumber passes to a
+    // float or double parameter: never to Float or Double, which reflection does not convert to.
+    private static final Map<String, String> INTEGERS = Map.ofEntries(
+            Map.entry("byte", "Byte.parseByte"),
+            Map.entry("java.lang.Byte", "Byte.valueOf"),
+            Map.entry("short", "Short.parseShort"),
+            Map.entry("java.lang.Short", "Short.valueOf"),
+            Map.entry("int", "Integer.parseInt"),
+            Map.entry("java.lang.Integer", "Integer.valueOf"),
+            Map.entry("long", "Long.parseLong"),
+            Map.entry("java.lang.Long", "Long.valueOf"),
+            Map.entry("float", "Float.parseFloat"),
+            Map.entry("double", "Double.parseDouble"),
+            Map.entry("java.math.BigInteger", "new java.math.BigInteger"));
     private static final Map<String, String> FLOATS = Map.of(
             "float", "Float.parseFloat",
             "java.lang.Float", "Float.valueOf",
@@ -52,13 +56,16 @@ final class CaptureConversions {
                     "short", "Short.parseShort", "java.lang.Short", "Short.valueOf",
                     "int", "Integer.parseInt", "java.lang.Integer", "Integer.valueOf",
                     "long", "Long.parseLong", "java.lang.Long", "Long.valueOf",
+                    "float", "Float.parseFloat", "double", "Double.parseDouble",
                     "java.math.BigInteger", "new java.math.BigInteger"),
             "int", Map.of(
                     "int", "Integer.parseInt", "java.lang.Integer", "Integer.valueOf",
                     "long", "Long.parseLong", "java.lang.Long", "Long.valueOf",
+                    "float", "Float.parseFloat", "double", "Double.parseDouble",
                     "java.math.BigInteger", "new java.math.BigInteger"),
             "long", Map.of(
                     "long", "Long.parseLong", "java.lang.Long", "Long.valueOf",
+                    "float", "Float.parseFloat", "double", "Double.parseDouble",
                     "java.math.BigInteger", "new java.math.BigInteger"),
             "BigInteger", Map.of("java.math.BigInteger", "new java.math.BigInteger"),
             "float", FLOATS,

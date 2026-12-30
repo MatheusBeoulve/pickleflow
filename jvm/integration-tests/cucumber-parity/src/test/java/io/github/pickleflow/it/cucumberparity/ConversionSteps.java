@@ -119,6 +119,12 @@ public class ConversionSteps {
         received.add(wait.toString());
     }
 
+    // as Cucumber's upstream calculator example takes {int} as a double: reflection widens the Integer it passes
+    @Given("the widened numbers {short} {int} {long} and {float}")
+    public void widenedNumbers(float fromShort, double fromInt, float fromLong, double fromFloat) {
+        received.add(fromShort + "|" + fromInt + "|" + fromLong + "|" + fromFloat);
+    }
+
     @Given("a block of anything:")
     public void anything(Object block) {
         String content = block instanceof DataTable table ? table.cells().toString()

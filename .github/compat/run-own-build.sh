@@ -24,12 +24,23 @@ VERSION="${PICKLEFLOW_VERSION:-$(grep -E '^version=' "${REPO_ROOT}/gradle.proper
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pickleflow-own-build-${NAME}-XXXXXX")"
 REPORT_DIR="${REPO_ROOT}/build/compat-reports/${NAME}"
 
+# Cucumber's report of a module: its suite's own, or else the one the baseline asks every module for (a suite's own
+# plugin setting wins over that system property, and Cucumber's CLI run by a module's tests may write it partly)
+cucumber_report() {
+  local module="$1"
+  if [ -f "${WORK_DIR}/cucumber/${module}/target/cucumber.json" ]; then
+    echo "${WORK_DIR}/cucumber/${module}/target/cucumber.json"
+  else
+    echo "${WORK_DIR}/cucumber/${module}/target/cucumber-baseline.json"
+  fi
+}
+
 finish() {
   mkdir -p "${REPORT_DIR}"
   IFS=',' read -r -a modules <<< "${MODULES}"
   for module in "${modules[@]}"; do
     mkdir -p "${REPORT_DIR}/${module}"
-    cp "${WORK_DIR}/cucumber/${module}/target/cucumber.json" "${REPORT_DIR}/${module}/cucumber.json" 2>/dev/null || true
+    cp "$(cucumber_report "${module}")" "${REPORT_DIR}/${module}/cucumber.json" 2>/dev/null || true
     cp "${WORK_DIR}/pickleflow/${module}/target/pickleflow-cucumber.json" "${REPORT_DIR}/${module}/pickleflow.json" \
       2>/dev/null || true
   done
@@ -63,7 +74,7 @@ build() {
 }
 
 echo "=== [${NAME}] Running its build on Cucumber ==="
-build cucumber
+build cucumber "-Dcucumber.plugin=json:target/cucumber-baseline.json"
 
 echo "=== [${NAME}] Running its build on PickleFlow ${VERSION} ==="
 build pickleflow \
@@ -81,7 +92,7 @@ if [ -f "${KNOWN}" ]; then
 fi
 IFS=',' read -r -a modules <<< "${MODULES}"
 for module in "${modules[@]}"; do
-  COMPARE_ARGS+=("${module}" "${WORK_DIR}/cucumber/${module}/target/cucumber.json" \
+  COMPARE_ARGS+=("${module}" "$(cucumber_report "${module}")" \
     "${WORK_DIR}/pickleflow/${module}/target/pickleflow-cucumber.json")
 done
 python3 "${SCRIPT_DIR}/compare-scenario-status.py" "${COMPARE_ARGS[@]}"
