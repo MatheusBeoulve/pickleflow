@@ -11,3 +11,9 @@
 [].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.rows(java.util.List<java.util.List<java.lang…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.rows(java.util.List)"
 [].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.settings(java.util.Map<java.lang.String, jav…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.settings(java.util.Map)"
 [].elements[].steps[].match.location: Cucumber writes "io.github.pickleflow.it.cucumberparity.ConversionSteps.shelves(java.util.List<io.github.pickleflow.…, PickleFlow "io.github.pickleflow.it.cucumberparity.ConversionSteps.shelves(java.util.List)"
+
+# A regex group of no parameter type holding groups of its own passes its first inner group, as Cucumber passes it:
+# the Cucumber dialect makes the outer group non-capturing, so the report names the inner group where Cucumber
+# names the whole outer one.
+[].elements[].steps[].match.arguments[].offset: Cucumber writes 9, PickleFlow 19
+[].elements[].steps[].match.arguments[].val: Cucumber writes " with key userKey", PickleFlow "userKey"

@@ -91,9 +91,6 @@ final class CaptureConversions {
         if (declared != null && JvmTypes.sameOrBoxed(declared.type(), type)) {
             return new Conversion.Converted<>(declared);
         }
-        if (JvmTypes.is(type, "java.lang.String")) {
-            return new Conversion.Raw<>();
-        }
         String declaredType = visible.parameterTypes().stream()
                 .filter(pt -> pt.placeholder().equals(placeholder))
                 .map(ParameterTypeSchema::type)
@@ -102,8 +99,12 @@ final class CaptureConversions {
         boolean anonymous = isAnonymous(placeholder, declaredType);
         Converter<C, M> captureDefault = visible.defaults().parameter();
         if (declared == null && anonymous && captureDefault != null) {
-            // as Cucumber's default parameter transformer takes an anonymous capture before any built-in conversion
+            // as Cucumber's default parameter transformer takes an anonymous capture before any built-in conversion,
+            // a String's too
             return new Conversion.Defaulted<>(captureDefault, index);
+        }
+        if (JvmTypes.is(type, "java.lang.String")) {
+            return new Conversion.Raw<>();
         }
         if (declared == null) {
             Map<String, String> parsers = PARSERS.get(declaredType);

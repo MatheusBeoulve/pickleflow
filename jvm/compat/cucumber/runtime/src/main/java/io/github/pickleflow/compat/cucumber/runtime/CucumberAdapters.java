@@ -173,12 +173,12 @@ public final class CucumberAdapters {
         /**
          * Converts {@code fromValue} into {@code toValueType}.
          *
-         * @param fromValue   raw string value
+         * @param fromValue   raw string value; {@code null} for a capture that took no part in the match
          * @param toValueType target Java type
          * @return converted value
          * @throws Throwable if conversion fails
          */
-        @Nullable Object transform(String fromValue, Type toValueType) throws Throwable;
+        @Nullable Object transform(@Nullable String fromValue, Type toValueType) throws Throwable;
     }
 
     /**
@@ -236,21 +236,22 @@ public final class CucumberAdapters {
     }
 
     /**
-     * Adapts a default transformer that takes a {@code String} first parameter.
+     * Adapts a default transformer that takes a {@code String} first parameter. A capture that did not take part in
+     * the match, such as an optional regex group, is {@code null}, which Cucumber passes to it too.
      *
      * @param transformer underlying transformer method
-     * @param from        source value
+     * @param from        source value, a {@code String} or {@code null}
      * @param to          target Java type
      * @return converted value
      * @throws Throwable if {@code transformer} throws
      */
     public static @Nullable Object convertDefaultString(StringDefaultTransformer transformer, @Nullable Object from,
                                                         Type to) throws Throwable {
-        if (!(from instanceof String text)) {
+        if (from != null && !(from instanceof String)) {
             throw new IllegalArgumentException("A default transformer taking a String cannot convert "
-                    + (from == null ? "null" : from.getClass().getName()));
+                    + from.getClass().getName());
         }
-        return transformer.transform(text, to);
+        return transformer.transform((String) from, to);
     }
 
     /**

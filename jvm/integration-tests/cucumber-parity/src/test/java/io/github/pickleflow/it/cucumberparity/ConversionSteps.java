@@ -50,6 +50,10 @@ public class ConversionSteps {
 
     @DefaultParameterTransformer
     public Object transform(String value, Type to) {
+        // Cucumber gives it a String regex group too: as tzatziki's, it returns the text
+        if (to == String.class) {
+            return value == null ? "called-with-null" : value;
+        }
         if (to == Duration.class) {
             return Duration.ofSeconds(Long.parseLong(value));
         }
@@ -123,6 +127,13 @@ public class ConversionSteps {
     @Given("the widened numbers {short} {int} {long} and {float}")
     public void widenedNumbers(float fromShort, double fromInt, float fromLong, double fromFloat) {
         received.add(fromShort + "|" + fromInt + "|" + fromLong + "|" + fromFloat);
+    }
+
+    // an optional group holding a group of its own: Cucumber passes the inner group, or, when it is absent, what
+    // the default transformer makes of null
+    @Given("^a message( with key (\\w+))? is sent$")
+    public void message(String key) {
+        received.add("key=" + key);
     }
 
     @Given("a block of anything:")

@@ -1,5 +1,6 @@
 package io.github.pickleflow.compat.cucumber.glue;
 
+import io.github.pickleflow.compat.cucumber.glue.internal.CucumberRegexGroups;
 import io.github.pickleflow.gherkin.model.step.ParameterTypeSchema;
 import io.github.pickleflow.gherkin.model.step.StepType;
 import io.github.pickleflow.glue.model.api.ClassKind;
@@ -351,11 +352,13 @@ public final class CucumberGlueDialect implements GlueDialect {
         }
         String pattern = raw.strip();
         if (pattern.length() >= 2 && pattern.startsWith("/") && pattern.endsWith("/")) {
-            return new StepDeclaration(StepType.Kind.ANY, pattern.substring(1, pattern.length() - 1),
+            return new StepDeclaration(StepType.Kind.ANY,
+                    CucumberRegexGroups.asCucumberPasses(pattern.substring(1, pattern.length() - 1)),
                     StepType.PatternKind.REGEX, "", "");
         }
         if (pattern.startsWith("^") || pattern.endsWith("$")) {
-            return new StepDeclaration(StepType.Kind.ANY, pattern, StepType.PatternKind.REGEX, "", "");
+            return new StepDeclaration(StepType.Kind.ANY, CucumberRegexGroups.asCucumberPasses(pattern),
+                    StepType.PatternKind.REGEX, "", "");
         }
         if (usesCucumberExpressionOnlySyntax(pattern)) {
             context.report(owner, method, EXPRESSION_UNSUPPORTED,
